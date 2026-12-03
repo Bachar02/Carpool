@@ -1,0 +1,395 @@
+{
+  "id": "E3",
+  "title": "Electric vehicle (Wh/km), zero-decimal currency",
+  "spec_ref": "docs/domain/calculation-spec.md section 15",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "120",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "electricity",
+      "consumption": {
+        "value": "150",
+        "unit": "wh_per_km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "official_rating"
+    },
+    "energy_price": {
+      "amount": "35",
+      "currency": "JPY",
+      "per_unit": "kwh",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [],
+    "occupancy": {
+      "passenger_count": 1,
+      "cost_sharing_method": "equal_including_driver"
+    },
+    "advertised_price": {
+      "amount": "1000",
+      "currency": "JPY"
+    }
+  },
+  "expected_status": 200,
+  "expected": {
+    "contract_version": "1.0.0",
+    "methodology_version": "1.0.0",
+    "evaluated_at": "2026-12-03T12:00:00Z",
+    "currency": "JPY",
+    "inputs_used": {
+      "distance": {
+        "value": "120",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption": {
+        "value": "150",
+        "unit": "wh_per_km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "official_rating",
+      "energy_type": "electricity",
+      "energy_price": {
+        "amount": "35",
+        "currency": "JPY",
+        "per_unit": "kwh",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "additional_expenses": [],
+      "occupancy": {
+        "passenger_count": 1,
+        "cost_sharing_method": "equal_including_driver",
+        "cost_sharing_divisor": 2
+      },
+      "advertised_price": {
+        "amount": "1000",
+        "currency": "JPY"
+      }
+    },
+    "calculation": {
+      "distance": {
+        "value": "120.00",
+        "unit": "km"
+      },
+      "consumption_canonical": {
+        "value": "15.00",
+        "unit": "kwh_per_100km"
+      },
+      "energy_quantity": {
+        "value": "18.00",
+        "unit": "kwh"
+      },
+      "energy_quantity_in_price_unit": {
+        "value": "18.00",
+        "unit": "kwh"
+      },
+      "energy_price_canonical": {
+        "amount": "35.000000",
+        "currency": "JPY",
+        "per_unit": "kwh"
+      },
+      "energy_cost": {
+        "amount": "630",
+        "currency": "JPY"
+      },
+      "additional_expenses_total": {
+        "amount": "0",
+        "currency": "JPY"
+      },
+      "trip_expenses": {
+        "amount": "630",
+        "currency": "JPY"
+      },
+      "suggested_contribution_per_passenger": {
+        "amount": "315",
+        "currency": "JPY"
+      },
+      "steps": [
+        {
+          "formula_id": "distance_to_km",
+          "params": {
+            "input_value": "120",
+            "input_unit": "km",
+            "distance_km": "120.00"
+          }
+        },
+        {
+          "formula_id": "consumption_to_canonical",
+          "params": {
+            "input_value": "150",
+            "input_unit": "wh_per_km",
+            "canonical_value": "15.00",
+            "canonical_unit": "kwh_per_100km"
+          }
+        },
+        {
+          "formula_id": "energy_quantity",
+          "params": {
+            "distance_km": "120.00",
+            "consumption": "15.00",
+            "consumption_unit": "kwh_per_100km",
+            "energy_quantity": "18.00",
+            "energy_unit": "kwh"
+          }
+        },
+        {
+          "formula_id": "energy_price_to_canonical",
+          "params": {
+            "input_amount": "35",
+            "input_per_unit": "kwh",
+            "canonical_amount": "35.000000",
+            "canonical_per_unit": "kwh",
+            "currency": "JPY"
+          }
+        },
+        {
+          "formula_id": "energy_cost",
+          "params": {
+            "energy_quantity": "18.00",
+            "energy_unit": "kwh",
+            "unit_price": "35.000000",
+            "energy_cost": "630",
+            "currency": "JPY"
+          }
+        },
+        {
+          "formula_id": "additional_expenses_total",
+          "params": {
+            "item_count": "0",
+            "total": "0",
+            "currency": "JPY"
+          }
+        },
+        {
+          "formula_id": "trip_expenses",
+          "params": {
+            "energy_cost": "630",
+            "additional_expenses_total": "0",
+            "trip_expenses": "630",
+            "currency": "JPY"
+          }
+        },
+        {
+          "formula_id": "contribution_per_passenger",
+          "params": {
+            "trip_expenses": "630",
+            "divisor": "2",
+            "contribution": "315",
+            "currency": "JPY"
+          }
+        },
+        {
+          "formula_id": "consumption_band",
+          "params": {
+            "basis": "official_rating",
+            "lower_pct": "10",
+            "upper_pct": "20"
+          }
+        }
+      ]
+    },
+    "estimate": {
+      "energy_cost": {
+        "low": "560",
+        "point": "630",
+        "high": "760",
+        "step": "10",
+        "currency": "JPY"
+      },
+      "trip_expenses": {
+        "low": "560",
+        "point": "630",
+        "high": "760",
+        "step": "10",
+        "currency": "JPY"
+      },
+      "suggested_contribution": {
+        "low": "280",
+        "point": "320",
+        "high": "380",
+        "step": "10",
+        "currency": "JPY"
+      },
+      "range_basis": {
+        "source": "consumption_basis",
+        "basis": "official_rating",
+        "lower_pct": "10",
+        "upper_pct": "20"
+      },
+      "contribution_by_passenger_count": [
+        {
+          "passenger_count": 1,
+          "cost_sharing_divisor": 2,
+          "suggested_contribution": {
+            "low": "280",
+            "point": "320",
+            "high": "380",
+            "step": "10",
+            "currency": "JPY"
+          }
+        },
+        {
+          "passenger_count": 2,
+          "cost_sharing_divisor": 3,
+          "suggested_contribution": {
+            "low": "180",
+            "point": "210",
+            "high": "260",
+            "step": "10",
+            "currency": "JPY"
+          }
+        },
+        {
+          "passenger_count": 3,
+          "cost_sharing_divisor": 4,
+          "suggested_contribution": {
+            "low": "140",
+            "point": "160",
+            "high": "190",
+            "step": "10",
+            "currency": "JPY"
+          }
+        },
+        {
+          "passenger_count": 4,
+          "cost_sharing_divisor": 5,
+          "suggested_contribution": {
+            "low": "110",
+            "point": "130",
+            "high": "160",
+            "step": "10",
+            "currency": "JPY"
+          }
+        },
+        {
+          "passenger_count": 5,
+          "cost_sharing_divisor": 6,
+          "suggested_contribution": {
+            "low": "90",
+            "point": "110",
+            "high": "130",
+            "step": "10",
+            "currency": "JPY"
+          }
+        },
+        {
+          "passenger_count": 6,
+          "cost_sharing_divisor": 7,
+          "suggested_contribution": {
+            "low": "80",
+            "point": "90",
+            "high": "110",
+            "step": "10",
+            "currency": "JPY"
+          }
+        },
+        {
+          "passenger_count": 7,
+          "cost_sharing_divisor": 8,
+          "suggested_contribution": {
+            "low": "70",
+            "point": "79",
+            "high": "95",
+            "step": "1",
+            "currency": "JPY"
+          }
+        },
+        {
+          "passenger_count": 8,
+          "cost_sharing_divisor": 9,
+          "suggested_contribution": {
+            "low": "63",
+            "point": "70",
+            "high": "84",
+            "step": "1",
+            "currency": "JPY"
+          }
+        }
+      ]
+    },
+    "comparison": {
+      "status": "compared",
+      "advertised_price": {
+        "amount": "1000",
+        "currency": "JPY"
+      },
+      "position": "above_range",
+      "difference_from_point": {
+        "amount": "685",
+        "currency": "JPY"
+      }
+    },
+    "confidence": {
+      "level": "medium",
+      "factors": [
+        "consumption_official_rating"
+      ]
+    },
+    "assumptions": [
+      {
+        "code": "cost_sharing_method",
+        "params": {
+          "method": "equal_including_driver",
+          "divisor": "2"
+        }
+      },
+      {
+        "code": "advertised_price_per_passenger"
+      },
+      {
+        "code": "distance_as_provided"
+      },
+      {
+        "code": "energy_price_as_provided"
+      },
+      {
+        "code": "energy_price_date_unknown"
+      },
+      {
+        "code": "consumption_constant_conditions"
+      },
+      {
+        "code": "consumption_band",
+        "params": {
+          "basis": "official_rating",
+          "lower_pct": "10",
+          "upper_pct": "20"
+        }
+      },
+      {
+        "code": "official_rating_may_understate"
+      },
+      {
+        "code": "ev_charging_losses_may_be_excluded"
+      }
+    ],
+    "limitations": [
+      {
+        "code": "excludes_vehicle_operating_costs"
+      },
+      {
+        "code": "no_tolls_included"
+      }
+    ],
+    "warnings": []
+  }
+}

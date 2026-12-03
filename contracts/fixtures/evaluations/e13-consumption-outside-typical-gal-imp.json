@@ -1,0 +1,399 @@
+{
+  "id": "E13",
+  "title": "Consumption above typical range (confidence low); price per imperial gallon",
+  "spec_ref": "docs/domain/calculation-spec.md section 15",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "80",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "gasoline",
+      "consumption": {
+        "value": "30",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "measured"
+    },
+    "energy_price": {
+      "amount": "7.00",
+      "currency": "GBP",
+      "per_unit": "gal_imp",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [],
+    "occupancy": {
+      "passenger_count": 2,
+      "cost_sharing_method": "equal_including_driver"
+    },
+    "advertised_price": {
+      "amount": "10.00",
+      "currency": "GBP"
+    }
+  },
+  "expected_status": 200,
+  "expected": {
+    "contract_version": "1.0.0",
+    "methodology_version": "1.0.0",
+    "evaluated_at": "2026-12-03T12:00:00Z",
+    "currency": "GBP",
+    "inputs_used": {
+      "distance": {
+        "value": "80",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption": {
+        "value": "30",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "measured",
+      "energy_type": "gasoline",
+      "energy_price": {
+        "amount": "7.00",
+        "currency": "GBP",
+        "per_unit": "gal_imp",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "additional_expenses": [],
+      "occupancy": {
+        "passenger_count": 2,
+        "cost_sharing_method": "equal_including_driver",
+        "cost_sharing_divisor": 3
+      },
+      "advertised_price": {
+        "amount": "10.00",
+        "currency": "GBP"
+      }
+    },
+    "calculation": {
+      "distance": {
+        "value": "80.00",
+        "unit": "km"
+      },
+      "consumption_canonical": {
+        "value": "30.00",
+        "unit": "l_per_100km"
+      },
+      "energy_quantity": {
+        "value": "24.00",
+        "unit": "l"
+      },
+      "energy_quantity_in_price_unit": {
+        "value": "5.28",
+        "unit": "gal_imp"
+      },
+      "energy_price_canonical": {
+        "amount": "1.539785",
+        "currency": "GBP",
+        "per_unit": "l"
+      },
+      "energy_cost": {
+        "amount": "36.95",
+        "currency": "GBP"
+      },
+      "additional_expenses_total": {
+        "amount": "0.00",
+        "currency": "GBP"
+      },
+      "trip_expenses": {
+        "amount": "36.95",
+        "currency": "GBP"
+      },
+      "suggested_contribution_per_passenger": {
+        "amount": "12.32",
+        "currency": "GBP"
+      },
+      "steps": [
+        {
+          "formula_id": "distance_to_km",
+          "params": {
+            "input_value": "80",
+            "input_unit": "km",
+            "distance_km": "80.00"
+          }
+        },
+        {
+          "formula_id": "consumption_to_canonical",
+          "params": {
+            "input_value": "30",
+            "input_unit": "l_per_100km",
+            "canonical_value": "30.00",
+            "canonical_unit": "l_per_100km"
+          }
+        },
+        {
+          "formula_id": "energy_quantity",
+          "params": {
+            "distance_km": "80.00",
+            "consumption": "30.00",
+            "consumption_unit": "l_per_100km",
+            "energy_quantity": "24.00",
+            "energy_unit": "l"
+          }
+        },
+        {
+          "formula_id": "energy_price_to_canonical",
+          "params": {
+            "input_amount": "7.00",
+            "input_per_unit": "gal_imp",
+            "canonical_amount": "1.539785",
+            "canonical_per_unit": "l",
+            "currency": "GBP"
+          }
+        },
+        {
+          "formula_id": "energy_cost",
+          "params": {
+            "energy_quantity": "24.00",
+            "energy_unit": "l",
+            "unit_price": "1.539785",
+            "energy_cost": "36.95",
+            "currency": "GBP"
+          }
+        },
+        {
+          "formula_id": "additional_expenses_total",
+          "params": {
+            "item_count": "0",
+            "total": "0.00",
+            "currency": "GBP"
+          }
+        },
+        {
+          "formula_id": "trip_expenses",
+          "params": {
+            "energy_cost": "36.95",
+            "additional_expenses_total": "0.00",
+            "trip_expenses": "36.95",
+            "currency": "GBP"
+          }
+        },
+        {
+          "formula_id": "contribution_per_passenger",
+          "params": {
+            "trip_expenses": "36.95",
+            "divisor": "3",
+            "contribution": "12.32",
+            "currency": "GBP"
+          }
+        },
+        {
+          "formula_id": "consumption_band",
+          "params": {
+            "basis": "measured",
+            "lower_pct": "10",
+            "upper_pct": "10"
+          }
+        }
+      ]
+    },
+    "estimate": {
+      "energy_cost": {
+        "low": "33",
+        "point": "37",
+        "high": "41",
+        "step": "1",
+        "currency": "GBP"
+      },
+      "trip_expenses": {
+        "low": "33",
+        "point": "37",
+        "high": "41",
+        "step": "1",
+        "currency": "GBP"
+      },
+      "suggested_contribution": {
+        "low": "11",
+        "point": "12",
+        "high": "14",
+        "step": "1",
+        "currency": "GBP"
+      },
+      "range_basis": {
+        "source": "consumption_basis",
+        "basis": "measured",
+        "lower_pct": "10",
+        "upper_pct": "10"
+      },
+      "contribution_by_passenger_count": [
+        {
+          "passenger_count": 1,
+          "cost_sharing_divisor": 2,
+          "suggested_contribution": {
+            "low": "16",
+            "point": "18",
+            "high": "21",
+            "step": "1",
+            "currency": "GBP"
+          }
+        },
+        {
+          "passenger_count": 2,
+          "cost_sharing_divisor": 3,
+          "suggested_contribution": {
+            "low": "11",
+            "point": "12",
+            "high": "14",
+            "step": "1",
+            "currency": "GBP"
+          }
+        },
+        {
+          "passenger_count": 3,
+          "cost_sharing_divisor": 4,
+          "suggested_contribution": {
+            "low": "8",
+            "point": "9",
+            "high": "11",
+            "step": "1",
+            "currency": "GBP"
+          }
+        },
+        {
+          "passenger_count": 4,
+          "cost_sharing_divisor": 5,
+          "suggested_contribution": {
+            "low": "6.6",
+            "point": "7.4",
+            "high": "8.2",
+            "step": "0.1",
+            "currency": "GBP"
+          }
+        },
+        {
+          "passenger_count": 5,
+          "cost_sharing_divisor": 6,
+          "suggested_contribution": {
+            "low": "5.5",
+            "point": "6.2",
+            "high": "6.8",
+            "step": "0.1",
+            "currency": "GBP"
+          }
+        },
+        {
+          "passenger_count": 6,
+          "cost_sharing_divisor": 7,
+          "suggested_contribution": {
+            "low": "4.7",
+            "point": "5.3",
+            "high": "5.9",
+            "step": "0.1",
+            "currency": "GBP"
+          }
+        },
+        {
+          "passenger_count": 7,
+          "cost_sharing_divisor": 8,
+          "suggested_contribution": {
+            "low": "4.1",
+            "point": "4.6",
+            "high": "5.1",
+            "step": "0.1",
+            "currency": "GBP"
+          }
+        },
+        {
+          "passenger_count": 8,
+          "cost_sharing_divisor": 9,
+          "suggested_contribution": {
+            "low": "3.6",
+            "point": "4.1",
+            "high": "4.6",
+            "step": "0.1",
+            "currency": "GBP"
+          }
+        }
+      ]
+    },
+    "comparison": {
+      "status": "compared",
+      "advertised_price": {
+        "amount": "10.00",
+        "currency": "GBP"
+      },
+      "position": "below_range",
+      "difference_from_point": {
+        "amount": "-2.32",
+        "currency": "GBP"
+      }
+    },
+    "confidence": {
+      "level": "low",
+      "factors": [
+        "consumption_measured",
+        "consumption_outside_typical_range"
+      ]
+    },
+    "assumptions": [
+      {
+        "code": "cost_sharing_method",
+        "params": {
+          "method": "equal_including_driver",
+          "divisor": "3"
+        }
+      },
+      {
+        "code": "advertised_price_per_passenger"
+      },
+      {
+        "code": "distance_as_provided"
+      },
+      {
+        "code": "energy_price_as_provided"
+      },
+      {
+        "code": "energy_price_date_unknown"
+      },
+      {
+        "code": "consumption_constant_conditions"
+      },
+      {
+        "code": "consumption_band",
+        "params": {
+          "basis": "measured",
+          "lower_pct": "10",
+          "upper_pct": "10"
+        }
+      }
+    ],
+    "limitations": [
+      {
+        "code": "excludes_vehicle_operating_costs"
+      },
+      {
+        "code": "no_tolls_included"
+      }
+    ],
+    "warnings": [
+      {
+        "code": "consumption_outside_typical_range",
+        "params": {
+          "typical_min": "2.00",
+          "typical_max": "25.00",
+          "unit": "l_per_100km"
+        }
+      }
+    ]
+  }
+}

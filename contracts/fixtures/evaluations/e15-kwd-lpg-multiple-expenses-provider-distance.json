@@ -1,0 +1,427 @@
+{
+  "id": "E15",
+  "title": "Three-decimal currency, LPG, two expenses, provider-sourced (MOCK) distance",
+  "spec_ref": "docs/domain/calculation-spec.md section 15",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "250",
+        "unit": "km",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_router",
+          "retrieved_at": "2026-12-03T11:58:00Z"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "lpg",
+      "consumption": {
+        "value": "9.5",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "official_rating"
+    },
+    "energy_price": {
+      "amount": "0.075",
+      "currency": "KWD",
+      "per_unit": "l",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [
+      {
+        "kind": "toll",
+        "amount": "0.500",
+        "currency": "KWD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "parking",
+        "amount": "1.250",
+        "currency": "KWD",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    ],
+    "occupancy": {
+      "passenger_count": 3,
+      "cost_sharing_method": "equal_passengers_only"
+    },
+    "advertised_price": {
+      "amount": "1.500",
+      "currency": "KWD"
+    }
+  },
+  "expected_status": 200,
+  "expected": {
+    "contract_version": "1.0.0",
+    "methodology_version": "1.0.0",
+    "evaluated_at": "2026-12-03T12:00:00Z",
+    "currency": "KWD",
+    "inputs_used": {
+      "distance": {
+        "value": "250",
+        "unit": "km",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_router",
+          "retrieved_at": "2026-12-03T11:58:00Z"
+        }
+      },
+      "consumption": {
+        "value": "9.5",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "official_rating",
+      "energy_type": "lpg",
+      "energy_price": {
+        "amount": "0.075",
+        "currency": "KWD",
+        "per_unit": "l",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "additional_expenses": [
+        {
+          "kind": "toll",
+          "amount": "0.500",
+          "currency": "KWD",
+          "source": {
+            "kind": "user_entered"
+          }
+        },
+        {
+          "kind": "parking",
+          "amount": "1.250",
+          "currency": "KWD",
+          "source": {
+            "kind": "user_entered"
+          }
+        }
+      ],
+      "occupancy": {
+        "passenger_count": 3,
+        "cost_sharing_method": "equal_passengers_only",
+        "cost_sharing_divisor": 3
+      },
+      "advertised_price": {
+        "amount": "1.500",
+        "currency": "KWD"
+      }
+    },
+    "calculation": {
+      "distance": {
+        "value": "250.00",
+        "unit": "km"
+      },
+      "consumption_canonical": {
+        "value": "9.50",
+        "unit": "l_per_100km"
+      },
+      "energy_quantity": {
+        "value": "23.75",
+        "unit": "l"
+      },
+      "energy_quantity_in_price_unit": {
+        "value": "23.75",
+        "unit": "l"
+      },
+      "energy_price_canonical": {
+        "amount": "0.075000",
+        "currency": "KWD",
+        "per_unit": "l"
+      },
+      "energy_cost": {
+        "amount": "1.781",
+        "currency": "KWD"
+      },
+      "additional_expenses_total": {
+        "amount": "1.750",
+        "currency": "KWD"
+      },
+      "trip_expenses": {
+        "amount": "3.531",
+        "currency": "KWD"
+      },
+      "suggested_contribution_per_passenger": {
+        "amount": "1.177",
+        "currency": "KWD"
+      },
+      "steps": [
+        {
+          "formula_id": "distance_to_km",
+          "params": {
+            "input_value": "250",
+            "input_unit": "km",
+            "distance_km": "250.00"
+          }
+        },
+        {
+          "formula_id": "consumption_to_canonical",
+          "params": {
+            "input_value": "9.5",
+            "input_unit": "l_per_100km",
+            "canonical_value": "9.50",
+            "canonical_unit": "l_per_100km"
+          }
+        },
+        {
+          "formula_id": "energy_quantity",
+          "params": {
+            "distance_km": "250.00",
+            "consumption": "9.50",
+            "consumption_unit": "l_per_100km",
+            "energy_quantity": "23.75",
+            "energy_unit": "l"
+          }
+        },
+        {
+          "formula_id": "energy_price_to_canonical",
+          "params": {
+            "input_amount": "0.075",
+            "input_per_unit": "l",
+            "canonical_amount": "0.075000",
+            "canonical_per_unit": "l",
+            "currency": "KWD"
+          }
+        },
+        {
+          "formula_id": "energy_cost",
+          "params": {
+            "energy_quantity": "23.75",
+            "energy_unit": "l",
+            "unit_price": "0.075000",
+            "energy_cost": "1.781",
+            "currency": "KWD"
+          }
+        },
+        {
+          "formula_id": "additional_expenses_total",
+          "params": {
+            "item_count": "2",
+            "total": "1.750",
+            "currency": "KWD"
+          }
+        },
+        {
+          "formula_id": "trip_expenses",
+          "params": {
+            "energy_cost": "1.781",
+            "additional_expenses_total": "1.750",
+            "trip_expenses": "3.531",
+            "currency": "KWD"
+          }
+        },
+        {
+          "formula_id": "contribution_per_passenger",
+          "params": {
+            "trip_expenses": "3.531",
+            "divisor": "3",
+            "contribution": "1.177",
+            "currency": "KWD"
+          }
+        },
+        {
+          "formula_id": "consumption_band",
+          "params": {
+            "basis": "official_rating",
+            "lower_pct": "10",
+            "upper_pct": "20"
+          }
+        }
+      ]
+    },
+    "estimate": {
+      "energy_cost": {
+        "low": "1.6",
+        "point": "1.8",
+        "high": "2.2",
+        "step": "0.1",
+        "currency": "KWD"
+      },
+      "trip_expenses": {
+        "low": "3.3",
+        "point": "3.5",
+        "high": "3.9",
+        "step": "0.1",
+        "currency": "KWD"
+      },
+      "suggested_contribution": {
+        "low": "1.1",
+        "point": "1.2",
+        "high": "1.3",
+        "step": "0.1",
+        "currency": "KWD"
+      },
+      "range_basis": {
+        "source": "consumption_basis",
+        "basis": "official_rating",
+        "lower_pct": "10",
+        "upper_pct": "20"
+      },
+      "contribution_by_passenger_count": [
+        {
+          "passenger_count": 1,
+          "cost_sharing_divisor": 1,
+          "suggested_contribution": {
+            "low": "3.3",
+            "point": "3.5",
+            "high": "3.9",
+            "step": "0.1",
+            "currency": "KWD"
+          }
+        },
+        {
+          "passenger_count": 2,
+          "cost_sharing_divisor": 2,
+          "suggested_contribution": {
+            "low": "1.6",
+            "point": "1.8",
+            "high": "2.0",
+            "step": "0.1",
+            "currency": "KWD"
+          }
+        },
+        {
+          "passenger_count": 3,
+          "cost_sharing_divisor": 3,
+          "suggested_contribution": {
+            "low": "1.1",
+            "point": "1.2",
+            "high": "1.3",
+            "step": "0.1",
+            "currency": "KWD"
+          }
+        },
+        {
+          "passenger_count": 4,
+          "cost_sharing_divisor": 4,
+          "suggested_contribution": {
+            "low": "0.83",
+            "point": "0.88",
+            "high": "0.98",
+            "step": "0.01",
+            "currency": "KWD"
+          }
+        },
+        {
+          "passenger_count": 5,
+          "cost_sharing_divisor": 5,
+          "suggested_contribution": {
+            "low": "0.67",
+            "point": "0.71",
+            "high": "0.78",
+            "step": "0.01",
+            "currency": "KWD"
+          }
+        },
+        {
+          "passenger_count": 6,
+          "cost_sharing_divisor": 6,
+          "suggested_contribution": {
+            "low": "0.55",
+            "point": "0.59",
+            "high": "0.65",
+            "step": "0.01",
+            "currency": "KWD"
+          }
+        },
+        {
+          "passenger_count": 7,
+          "cost_sharing_divisor": 7,
+          "suggested_contribution": {
+            "low": "0.47",
+            "point": "0.50",
+            "high": "0.56",
+            "step": "0.01",
+            "currency": "KWD"
+          }
+        },
+        {
+          "passenger_count": 8,
+          "cost_sharing_divisor": 8,
+          "suggested_contribution": {
+            "low": "0.41",
+            "point": "0.44",
+            "high": "0.49",
+            "step": "0.01",
+            "currency": "KWD"
+          }
+        }
+      ]
+    },
+    "comparison": {
+      "status": "compared",
+      "advertised_price": {
+        "amount": "1.500",
+        "currency": "KWD"
+      },
+      "position": "above_range",
+      "difference_from_point": {
+        "amount": "0.323",
+        "currency": "KWD"
+      }
+    },
+    "confidence": {
+      "level": "medium",
+      "factors": [
+        "consumption_official_rating"
+      ]
+    },
+    "assumptions": [
+      {
+        "code": "cost_sharing_method",
+        "params": {
+          "method": "equal_passengers_only",
+          "divisor": "3"
+        }
+      },
+      {
+        "code": "advertised_price_per_passenger"
+      },
+      {
+        "code": "distance_as_provided"
+      },
+      {
+        "code": "energy_price_as_provided"
+      },
+      {
+        "code": "energy_price_date_unknown"
+      },
+      {
+        "code": "consumption_constant_conditions"
+      },
+      {
+        "code": "consumption_band",
+        "params": {
+          "basis": "official_rating",
+          "lower_pct": "10",
+          "upper_pct": "20"
+        }
+      },
+      {
+        "code": "official_rating_may_understate"
+      }
+    ],
+    "limitations": [
+      {
+        "code": "excludes_vehicle_operating_costs"
+      }
+    ],
+    "warnings": []
+  }
+}

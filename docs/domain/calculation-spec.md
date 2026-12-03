@@ -1,0 +1,436 @@
+# Calculation Specification — Methodology v1.0.0
+
+**Status:** M0 draft, revised after the Agent 5 review ([M0-quality-review.md](../reviews/M0-quality-review.md)); pending product-owner M0 approval. Open items are in §13.
+**Owner:** Agent 3 (Backend/Domain) is accountable from M1. Agent 1 drafted it in M0. Changes that affect the contract need Agent 1. Changes to pricing semantics need the product owner. Agent 5 verifies independently.
+**Contract:** [contracts/openapi.yaml](../../contracts/openapi.yaml). **Fixtures:** [contracts/fixtures/evaluations/](../../contracts/fixtures/evaluations/), the normative examples (§15).
+
+This document is the authoritative definition of how an evaluation is calculated. Nothing described here is implemented yet.
+
+---
+
+## 1. Scope of methodology v1
+
+In scope:
+
+- One trip, one vehicle, **one energy source per trip**: liquid fuel *or* electricity.
+- Energy cost = distance × consumption × unit price.
+- Optional user-supplied additional trip expenses: toll, parking, ferry, other.
+- Equal cost sharing, with two explicit methods (§7).
+- A consumption-uncertainty range, presentation rounding, and contributions for 1–8 passengers (§8, §9).
+- Comparison of an optional advertised per-passenger price with the suggested contribution (§10).
+- A confidence level, assumptions, limitations and warnings, all as typed codes (§11).
+
+Explicitly **not** computed in v1:
+
+- Vehicle operating cost (depreciation, maintenance, tyres, insurance). Every result discloses that it is excluded.
+- Currency conversion of any kind.
+- Plug-in hybrid mixed-mode trips. A PHEV is evaluated in one mode only; this is a documented limitation.
+- Adjustments for load, air-conditioning, elevation, speed, traffic or weather.
+- Compressed gases (CNG, hydrogen). Their consumption is mass-based; deferred.
+- A ranking of "most influential factors" beyond the calculation breakdown and confidence factors (§13 item 7).
+
+## 2. Domain concepts
+
+| Concept | Meaning | Never confused with |
+|---|---|---|
+| **Distance** | Trip length as supplied (by the user or a route provider), with unit. | The route actually driven. |
+| **Consumption reference** | Energy per distance for this vehicle, with unit and *basis* (§5.3). | Real-world consumption measured on this trip. |
+| **Energy type** | `gasoline`, `diesel`, `lpg` (liquids sold by volume) or `electricity` (sold by kWh). | Powertrain. A hybrid running on gasoline is `gasoline`. |
+| **Energy price** | Price per unit of energy, with currency, unit, source and optional observation date. | Trip cost. |
+| **Energy quantity** | Estimated litres or kWh for the trip. | Measured consumption. |
+| **Energy cost** | Energy quantity × energy price. | Trip expenses; operating cost. |
+| **Additional trip expenses** | User-supplied tolls, parking, ferry, other. Each has a currency and source. | Estimates. We never invent them. |
+| **Trip expenses** | Energy cost + additional trip expenses. | Vehicle operating cost. |
+| **Cost-sharing method** | The explicit rule for who shares the trip expenses. | A fairness judgement. |
+| **Suggested contribution** | The indicative per-passenger share of trip expenses under the method. | The advertised price; a legal or "fair" price. |
+| **Advertised price** | The price per passenger entered by the user. | Any estimate. |
+| **Comparison** | Where the advertised price falls relative to the presented contribution range. | A verdict on the driver. |
+
+## 3. Numeric model (normative)
+
+1. **The domain computes with exact rational numbers** (Python `fractions.Fraction`, standard library). Every input decimal string converts exactly to a rational, and every conversion constant is an exact rational. Multiplication and division are therefore exact, and no intermediate value is ever rounded.
+2. **Binary floating point is forbidden** anywhere in the calculation path.
+3. **Rounding happens only when producing output strings** (§9), from the exact value, using exact integer floor/ceil/half arithmetic. `Decimal` may be used only for the final formatting step, and never with an operation that rounds before that step.
+4. The rationale is the Agent 5 review (Q-01). Floor, ceiling and half-up are discontinuous. Any inexact intermediate (for example 28-digit `Decimal` after dividing by 3 or by 1.609344) changes headline ranges and comparison labels on ordinary inputs. Fixtures E17–E19 pin these cases.
+5. **JSON input decimals** are strings that fully match `^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$`. Matching is over the whole string: no surrounding whitespace, no trailing newline, no sign, no exponent, no thousands separator, `.` as the separator. Locale-aware parsing of user input is the frontend's job.
+6. **JSON output decimals** use plain notation and the exact number of decimal places defined in §9. They are never `-0`, never in exponent notation, and never have a leading `+`.
+7. Every monetary value is `{amount, currency}` (ISO 4217 alphabetic). Every physical quantity is `{value, unit}`.
+8. Currency minor units come from the supported currency table (§5.5).
+
+## 4. Unit conversions
+
+All conversions use **exact** defined constants and live in one units module.
+
+| Constant | Exact value |
+|---|---|
+| 1 mile | 1.609344 km |
+| 1 US gallon | 3.785411784 L |
+| 1 imperial (UK) gallon | 4.54609 L |
+
+Canonical internal units: distance **km**; liquid consumption **L/100 km**; electric consumption **kWh/100 km**; volume **L**; electric energy **kWh**.
+
+### 4.1 Distance
+
+| Input unit | → km |
+|---|---|
+| `km` | `d` |
+| `mi` | `d × 1.609344` |
+
+### 4.2 Consumption → canonical
+
+| Input unit | Energy | → canonical | Inverse (canonical → input unit) |
+|---|---|---|---|
+| `l_per_100km` | liquid | `c` | `x` |
+| `km_per_l` | liquid | `100 ÷ c` | `100 ÷ x` |
+| `mpg_us` | liquid | `(100 × 3.785411784) ÷ (1.609344 × c)` ≈ `235.2145833 ÷ c` | same form |
+| `mpg_imp` | liquid | `(100 × 4.54609) ÷ (1.609344 × c)` ≈ `282.4809363 ÷ c` | same form |
+| `kwh_per_100km` | electric | `c` | `x` |
+| `wh_per_km` | electric | `c ÷ 10` | `x × 10` |
+| `km_per_kwh` | electric | `100 ÷ c` | `100 ÷ x` |
+| `mi_per_kwh` | electric | `100 ÷ (1.609344 × c)` | same form |
+
+- There is **no plain `mpg`**. US and imperial gallons differ by about 20 %.
+- Inverse units with value `0` are rejected as `value_out_of_range` (§5.1). They never cause a division error.
+- MPGe is not supported in v1.
+
+### 4.3 Energy price → canonical
+
+| `per_unit` | Energy | → price per L or kWh |
+|---|---|---|
+| `l` | liquid | `p` |
+| `gal_us` | liquid | `p ÷ 3.785411784` |
+| `gal_imp` | liquid | `p ÷ 4.54609` |
+| `kwh` | electric | `p` |
+
+### 4.4 Unit/energy compatibility
+
+Liquid energy types accept only liquid consumption units and volume price units. `electricity` accepts only electric consumption units and `kwh`. `energy_type` is authoritative. A mismatch is reported on `/vehicle/consumption/unit` and/or `/energy_price/per_unit` as `unit_incompatible_with_energy_type` (§5.4).
+
+## 5. Inputs and validation
+
+The server validates everything at the API boundary in **strict mode**: no type coercion, so `2.0`, `"2"` or `true` is not an integer, and a JSON number is not a decimal string. The domain re-asserts its invariants. Unknown fields are rejected.
+
+### 5.1 Field-level rules
+
+| Input | Rule | Error code |
+|---|---|---|
+| any decimal string | full match of §3.5 | `invalid_decimal` |
+| `trip.distance.value` | `0 ≤ km ≤ 20 000` after conversion | `value_out_of_range` |
+| `vehicle.consumption.value` | `> 0`; after conversion, liquid `0.5–100` L/100 km, electric `1–200` kWh/100 km | `value_out_of_range` |
+| `energy_price.amount` | `0 ≤ p ≤ 10 000 000` (≤ 6 dp via pattern) | `value_out_of_range` |
+| `energy_price.observed_on` | optional date; `≤ evaluation_date + 1 day` (§11.1) | `date_in_future` |
+| `additional_expenses` | ≤ 10 items | `too_many_items` |
+| `additional_expenses[i].amount` | `0 ≤ a ≤ 1 000 000 000`; significant decimal places ≤ currency minor units | `value_out_of_range` / `too_many_decimal_places` |
+| `advertised_price.amount` | `0 ≤ a ≤ 1 000 000 000`; significant decimal places ≤ currency minor units | `value_out_of_range` / `too_many_decimal_places` |
+| `occupancy.passenger_count` | JSON integer, `1–8` | `invalid_type` / `value_out_of_range` |
+| any currency | in the supported table (§5.5) | `unknown_currency` |
+| enums | known value (`category_typical` rejected in v1) | `unsupported_value` |
+| required fields | present | `required` |
+| unknown fields | absent | `unknown_field` |
+
+"Significant decimal places" ignores trailing zeros. For JPY, `"1000.00"` is accepted and `"1000.50"` is rejected (fixture E22, X06). Echoed inputs keep the string as sent.
+
+Upper bounds are chosen so that every output fits the 12-integer-digit output pattern (fixture E20, maximum inputs).
+
+### 5.2 Soft plausibility (accepted, with warning and confidence cap)
+
+| Energy | Typical range (canonical) | Warning |
+|---|---|---|
+| Liquid | 2–25 L/100 km (inclusive) | `consumption_outside_typical_range` |
+| Electric | 8–40 kWh/100 km (inclusive) | `consumption_outside_typical_range` |
+
+The warning parameters give the typical range **in the user's input unit**: converted with the §4.2 inverses, ordered min < max, and rounded **inward** to 2 dp (min rounded up, max rounded down). The client never converts units, and a flagged value can never appear inside the displayed range. The same inward rounding applies to all bounds that `GET /v1/reference` expresses in input units, so a displayed bound is always accepted by the server. These bounds are engineering defaults of methodology v1, not empirical facts.
+
+### 5.3 Consumption basis (required)
+
+| `consumption_basis` | Meaning | Band (lower / upper) | Base confidence |
+|---|---|---|---|
+| `measured` | Driver's own real-world average (trip computer, fill-up log) | −10 % / +10 % | `high` |
+| `official_rating` | Official / manufacturer rating (e.g. WLTP, EPA) | −10 % / +20 % | `medium` |
+| `estimate` | User's rough estimate | −20 % / +20 % | `low` |
+
+`category_typical` is reserved for M2. The bands are **engineering defaults pending validation with real data** (§13). The official band is skewed upward because official test-cycle figures commonly understate real-world consumption; no single correction factor is applied.
+
+### 5.4 Validation phases and error precedence
+
+1. **Phase 1, structural (per field):** `unknown_field`, `required`, `invalid_type`, `unsupported_value`, `too_many_items`, `invalid_decimal`, `unknown_currency`.
+2. **Phase 2, field semantics:** `value_out_of_range` (distance; prices; expenses), `too_many_decimal_places`, `date_in_future`. Runs only on fields that passed phase 1.
+3. **Phase 3, cross-field:** `unit_incompatible_with_energy_type`, then consumption range after conversion (`value_out_of_range` on `/vehicle/consumption/value`), then `currency_mismatch` (one error per expense whose currency differs from the energy-price currency, at `/additional_expenses/{i}/currency`). Runs **only if phases 1–2 produced no errors** (fixture X16).
+
+Additional precedence rules (review Q-29):
+
+- A check that depends on another field is **skipped** if that field has an error. `too_many_decimal_places` needs a valid currency; the distance range needs a valid unit; the phase-3 checks need everything else valid.
+- `passenger_count`: the type check is phase 1 (`invalid_type`); the 1–8 range is phase 2 (`value_out_of_range`).
+- An impossible calendar date (e.g. `2026-02-30`) or a malformed date is `invalid_type`.
+- `null` is never accepted. To leave out an optional field, omit it. `null` gives `invalid_type`.
+- `provider_id` or `retrieved_at` on a `user_entered` source gives `unknown_field` at that property's pointer.
+- When `too_many_items` fires, the array's items are not validated. Only the array error is reported.
+
+Rules:
+
+- At most **one error per JSON pointer**: the first failing rule in phase order.
+- **All** fields' errors are reported.
+- The order of `errors` is not significant; tests compare them as sets.
+- Error bodies never echo submitted values.
+
+### 5.5 Supported currencies
+
+- The source is ISO 4217 list one (active codes), with a recorded retrieval date. The table is versioned data whose provenance Agent 4 owns.
+- Excluded: precious metals (`XAU`, `XAG`, `XPD`, `XPT`), `XDR`, `XSU`, `XUA`, bond-market units (`XBA`–`XBD`), testing/no-currency (`XTS`, `XXX`), and fund codes (`BOV`, `CHE`, `CHW`, `CLF`, `COU`, `MXV`, `USN`, `UYI`, `UYW`). Real currencies such as `XAF`, `XOF`, `XPF` and `XCD` remain.
+- The table is loaded once at startup in the composition root and **injected** into the domain. The domain performs no I/O.
+
+### 5.6 Provenance
+
+Each externally meaningful input (distance, consumption, energy price, each expense) carries `source: {kind, provider_id?, retrieved_at?}` with `kind ∈ {user_entered, provider}`. In v1 the server trusts the client's claim. This is acceptable only because results are neither stored nor shared (risk R-06). Provider freshness (`retrieved_at`) rules are defined with the M2 lookups; v1 does not use `retrieved_at` for confidence.
+
+## 6. Core calculation
+
+All values are exact rationals in canonical units.
+
+| Step (`formula_id`) | Formula | Display params (§9.1 rounding) |
+|---|---|---|
+| `distance_to_km` | `distance_km = to_km(distance)` | `input_value`, `input_unit`, `distance_km` |
+| `consumption_to_canonical` | `consumption = to_canonical(c)` | `input_value`, `input_unit`, `canonical_value`, `canonical_unit` |
+| `energy_quantity` | `energy_quantity = distance_km × consumption ÷ 100` | `distance_km`, `consumption`, `consumption_unit`, `energy_quantity`, `energy_unit` |
+| `energy_price_to_canonical` | `unit_price = to_canonical_price(p)` | `input_amount`, `input_per_unit`, `canonical_amount`, `canonical_per_unit`, `currency` |
+| `energy_cost` | `energy_cost = energy_quantity × unit_price` | `energy_quantity`, `energy_unit`, `unit_price`, `energy_cost`, `currency` |
+| `additional_expenses_total` | `additional = Σ expenses[i].amount` (0 if none) | `item_count`, `total`, `currency` |
+| `trip_expenses` | `trip_expenses = energy_cost + additional` | `energy_cost`, `additional_expenses_total`, `trip_expenses`, `currency` |
+| `contribution_per_passenger` | `contribution = trip_expenses ÷ divisor` (§7) | `trip_expenses`, `divisor`, `contribution`, `currency` |
+| `consumption_band` | band per §5.3 | `basis`, `lower_pct`, `upper_pct` |
+
+- `calculation.steps` lists all nine steps, **always, in this order**. All params are strings. `input_*` values echo the request exactly. The canonical formula text for each `formula_id` is above; clients localize it.
+- Displayed step values are rounded independently, so recomputing from them may differ in the last digit (§9.1).
+- The energy quantity is also reported in the user's price unit (`energy_quantity ÷ litres per price unit`).
+
+Required invariants (exact):
+
+- `contribution × divisor = trip_expenses`.
+- All values `≥ 0`.
+- `energy_cost` is linear in distance, consumption and unit price.
+- `contribution` is non-increasing in `passenger_count`.
+
+## 7. Cost-sharing methods
+
+The method is a **required request field**. The API never defaults it; the frontend pre-selects the approved default and displays it.
+
+| `cost_sharing_method` | Divisor | Status |
+|---|---|---|
+| `equal_including_driver` | `passenger_count + 1` | **Default (product owner, 2026-12-03)** |
+| `equal_passengers_only` | `passenger_count` | Selectable alternative |
+
+- `passenger_count` excludes the driver.
+- All trip expenses (energy and additional) are shared by the same method. This is a disclosed assumption.
+- The suggested contribution is a share of **trip expenses only**. It is never described as fair, legal or maximum.
+
+## 8. Uncertainty range and occupancy scenarios
+
+Methodology v1 models uncertainty from **consumption only**. Distance, energy price and expenses are taken as given, and the result discloses this.
+
+```
+energy_cost_low   = energy_cost × (1 − lower_pct ÷ 100)
+energy_cost_high  = energy_cost × (1 + upper_pct ÷ 100)
+trip_low          = energy_cost_low  + additional
+trip_high         = energy_cost_high + additional
+contribution_low  = trip_low  ÷ divisor
+contribution_high = trip_high ÷ divisor
+```
+
+**Occupancy scenarios** (PRODUCT_BRIEF §15.3): `estimate.contribution_by_passenger_count` gives the presented contribution range for `passenger_count = 1…8` under the request's sharing method, so the client can show how occupancy changes the contribution without recomputing.
+
+Each scenario is rounded independently (§9.2). Exact values and presented points never increase with more passengers, but a presented *bound* can: when the step changes between scenarios, e.g. JPY 600–1100 for 7 passengers vs 610–920 for 8 (review Q-32). The UI should lead with the point and the range rather than imply strict monotonicity of the bounds.
+
+## 9. Rounding, presentation and string formats
+
+Both output layers come from the backend. **The frontend formats for locale; it never rounds or recomputes business values.**
+
+All rounding starts from exact values. "Half-up" means **round half away from zero**. A result whose magnitude rounds to zero is written without a sign.
+
+### 9.1 Calculation detail (`calculation`, `steps`, `difference_from_point`)
+
+| Value | Decimal places (exact count, trailing zeros kept) | Mode |
+|---|---|---|
+| Money | currency minor units (EUR `"40.95"`, JPY `"630"`, KWD `"1.781"`) | half-up |
+| Canonical energy price | 6 (`"0.951030"`) | half-up |
+| Quantities (km, L, kWh, consumption) | 2 (`"350.00"`) | half-up |
+| Percentages, counts, divisors, age in days | integer (`"20"`, `"3"`) | exact |
+
+Each value is rounded independently, so displayed parts may not sum to the displayed total. The UI must not "fix" this.
+
+### 9.2 Presented ranges (`estimate`)
+
+For each range (energy cost, trip expenses, contribution, and each occupancy scenario) independently:
+
+```
+if high == 0:  step = 10^(−minor_units)
+else:          e    = the integer with 10^e ≤ high < 10^(e+1)    (exact; never float log10)
+               step = max(10^(e − 1), 10^(−minor_units))
+presented_low   = floor(low ÷ step) × step
+presented_point = floor(point ÷ step + 1/2) × step              (half-up; values are ≥ 0)
+presented_high  = ceil(high ÷ step) × step
+```
+
+- **Formatting:** `low`, `point`, `high` and `step` are written with exactly `d = max(0, −log10(step))` decimal places. Examples: step `"1"` gives `"36"`; step `"0.1"` gives `"5.0"`; step `"0.01"` gives `"0.00"`; step `"10"` gives `"560"`.
+- The step is one tenth of the leading power of ten of `high`. This is about two significant figures, but at decade edges the presented high can show three (e.g. `"10"` with step 1, `"100"`).
+- Guarantees: `presented_low ≤ presented_point ≤ presented_high`, and the presented range contains the exact range.
+- Known trade-off (Agent 5 Q-07, §13 item 2): the step is set by the size of `high`, so a range just above a power of ten is widened by up to ~10 %, and `presented_low` is not monotone in the estimate.
+
+## 10. Comparison with the advertised price
+
+This step runs only if `advertised_price` is supplied. The advertised price is **per passenger**.
+
+### 10.1 Status
+
+| `status` | When | Fields present |
+|---|---|---|
+| `compared` | Advertised currency = estimate currency | `advertised_price`, `position`, `difference_from_point` |
+| `not_comparable` | Currencies differ | `reason: currency_mismatch`, `advertised_price` |
+| `not_requested` | No advertised price | none |
+
+### 10.2 Position
+
+The position is evaluated against the **presented** contribution range, inclusive at both ends, so the label always agrees with the displayed numbers:
+
+| `position` | Rule |
+|---|---|
+| `below_range` | `advertised < presented_low` |
+| `within_range` | `presented_low ≤ advertised ≤ presented_high` |
+| `above_range` | `advertised > presented_high` |
+
+`difference_from_point` = `advertised − contribution` (exact), formatted as detail money (§9.1). It is **detail-level**: the client may show it in the breakdown, but **must not** use it as the headline. The headline is the position plus the presented range.
+
+The earlier draft field `advertised_total_all_passengers` has been **removed** (Agent 5 Q-09). Comparing it with trip expenses invited a misleading "profit" reading.
+
+### 10.3 Language rules (binding on all clients)
+
+- Use neutral, factual wording. Approved style: "This offer is above the estimated fuel-sharing contribution range."
+- Never use or imply "overcharging", "unfair", "scam", "dishonest" or equivalents, in any language.
+- Any `above_range` display must show the exclusions (operating costs not included) and the confidence level alongside it.
+- When the estimate is zero (zero distance, free charging), any positive advertised price is `above_range`. The copy must explain that the estimate covers only the listed trip expenses.
+- Additional-expense inputs must tell users not to enter fuel or charging there, to prevent double counting.
+
+## 11. Confidence and explanation codes
+
+The response carries **codes plus typed params**, never localized prose. The contract enumerates every code and its params, and clients map them to localized text.
+
+### 11.1 Confidence
+
+`level = min(base(consumption_basis), caps…)`, with `high > medium > low`. `factors` lists the base factor first, then each applying cap in the order of this table:
+
+| Factor | Effect |
+|---|---|
+| `consumption_measured` / `consumption_official_rating` / `consumption_estimate` | Base level per §5.3 (always present, first) |
+| `consumption_outside_typical_range` | Caps at `low` |
+| `energy_price_stale` | Caps at `medium` |
+
+Date rules:
+
+- `evaluated_at` is injected by the application layer (the domain never reads a clock). It is truncated to whole seconds and serialized as RFC 3339 UTC with a `Z` suffix and no fractional seconds, e.g. `2026-12-03T12:00:00Z`. Python's default `isoformat()` (`+00:00`, microseconds) is not acceptable.
+- `evaluation_date` = the **UTC calendar date** of `evaluated_at`.
+- `age_days = evaluation_date − observed_on`, in whole days.
+- **Stale** iff `age_days > 31` (E10 = 32 days stale; E11 = 31 days not stale).
+- **Future** iff `observed_on > evaluation_date + 1 day` → 422 (E12 accepted at +1, X14 rejected at +2). The one-day tolerance covers time zones ahead of UTC.
+- A missing `observed_on` adds the assumption `energy_price_date_unknown` and **no cap** (§13 item 5).
+
+Confidence describes how reliable the inputs are. It is not a statistical probability.
+
+### 11.2 Codes (each array is ordered as listed)
+
+| Kind | Code | When | Params |
+|---|---|---|---|
+| assumption | `cost_sharing_method` | always | `method`, `divisor` |
+| assumption | `advertised_price_per_passenger` | advertised supplied | — |
+| assumption | `distance_as_provided` | always | — |
+| assumption | `energy_price_as_provided` | always | — |
+| assumption | `energy_price_date_unknown` | no `observed_on` | — |
+| assumption | `consumption_constant_conditions` | always | — |
+| assumption | `consumption_band` | always | `basis`, `lower_pct`, `upper_pct` |
+| assumption | `official_rating_may_understate` | basis `official_rating` | — |
+| assumption | `ev_charging_losses_may_be_excluded` | `electricity` | — |
+| limitation | `excludes_vehicle_operating_costs` | always | — |
+| limitation | `no_tolls_included` | no `toll` expense supplied | — |
+| limitation | `no_currency_conversion` | comparison `not_comparable` | `estimate_currency`, `advertised_currency` |
+| warning | `zero_distance` | distance = 0 | — |
+| warning | `consumption_outside_typical_range` | §5.2 | `typical_min`, `typical_max`, `unit` (input unit) |
+| warning | `energy_price_stale` | §11.1 | `observed_on`, `age_days` |
+| warning | `energy_price_zero` | energy price = 0 | — |
+
+Adding a code is a contract minor-version change plus new frontend translations.
+
+## 12. Edge cases
+
+| Case | Behaviour | Fixture |
+|---|---|---|
+| Distance 0 | Valid. Energy cost 0; expenses still shared; warning `zero_distance`. | E4 |
+| Energy price 0 | Valid; warning `energy_price_zero`. | E14 |
+| Everything 0 | Ranges `0.00–0.00` (step = minor unit); advertised 0 → `within_range` | — |
+| Advertised on a presented bound | `within_range` (inclusive) | E16 |
+| Rounding boundaries | Exact arithmetic decides | E17, E18, E19 |
+| Difference in (−0.005, 0) | `"0.00"`, never `"-0.00"` | E21 |
+| Maximum inputs | Outputs fit the pattern | E20 |
+| Different advertised currency | Estimate returned; `not_comparable`; limitation `no_currency_conversion` | E5 |
+| Expense currency ≠ energy-price currency | 422 `currency_mismatch` per offending expense | E6, X15 |
+| Consumption 0 in an inverse unit | 422 `value_out_of_range` | X05 |
+| Negative, exponent, localized or whitespace decimals | 422 `invalid_decimal` | X01, X02, X16 |
+| Numbers where strings are expected, floats as integers | 422 `invalid_type` | X12 |
+| Trailing zeros beyond minor units | Accepted | E22 |
+| PHEV | The user picks one energy type; mixed mode unsupported | — |
+| Fuel also entered as an expense | Not detectable; prevented by UI guidance (§10.3). M2 must de-duplicate provider and user tolls. | — |
+
+## 13. Open items for product-owner decision
+
+1. **Constants:** uncertainty bands (§5.3), plausibility bounds (§5.2), passenger cap 8, stale threshold 31 days, monetary upper bounds (§5.1).
+2. **Comparison tolerance (Q-07):** keep "position against the presented range" (the label always matches the displayed numbers, but tolerance varies by up to ~10 % at decade edges), or compare against the exact range and display the rounded range (tolerance is uniform, but a label can disagree with the displayed bounds). *Recommendation: keep the presented-range comparison.*
+3. **Difference display (Q-08):** `difference_from_point` is detail-only (recommended), or remove it entirely.
+4. **Removed `advertised_total_all_passengers` (Q-09):** confirm the removal.
+5. **Unknown price date:** disclose only, with no confidence cap (recommended), or cap at `medium`.
+6. **Occupancy scenarios (Q-10):** confirm `contribution_by_passenger_count` (1–8) as the way to meet PRODUCT_BRIEF §15.3.
+7. **"Most influential factors" (PRODUCT_BRIEF §8):** v1 offers the energy/expenses breakdown and confidence factors. Confirm that this is sufficient for the MVP.
+
+## 14. Versioning
+
+- `methodology_version` (this document, semver) is returned with every result. Any change to formulas, constants, bands, bounds, rounding or codes bumps it: patch for a fix, minor for added behaviour, major for a semantic change.
+- Methodology constants live in versioned domain code, **not** in environment configuration.
+- `contract_version` equals the OpenAPI `info.version`.
+
+## 15. Worked examples
+
+The fixtures in `contracts/fixtures/evaluations/` are normative. Each contains the full expected response, computed with exact rational arithmetic, generated independently of the implementation and verified by Agent 5. Summary (evaluated at 2026-12-03T12:00:00Z):
+
+| ID | Input summary | Energy cost | Trip exp. | Contribution | Presented (step) | Comparison | Confidence |
+|---|---|---|---|---|---|---|---|
+| E1 | 350 km · 6.5 L/100 km official · 1.80 EUR/L · 2 pax incl. driver · adv 15.00 | 40.95 | 40.95 | 13.65 | 12–17, pt 14 (1) | within, +1.35 | medium |
+| E2 | 220 mi · 30 mpg_us measured · 3.60 USD/gal_us · toll 12.00 · 3 pax passengers-only · adv 20.00 | 26.40 | 38.40 | 12.80 | 11–14, pt 13 (1) | above, +7.20 | high |
+| E3 | 120 km · 150 Wh/km official · 35 JPY/kWh · 1 pax incl. · adv 1000 | 630 | 630 | 315 | 280–380, pt 320 (10) | above, +685 | medium |
+| E4 | 0 km · 6 L/100 km estimate · 1.50 EUR/L · parking 5.00 · 1 pax incl. · adv 3.00 | 0.00 | 5.00 | 2.50 | 2.5–2.5 (0.1) | above, +0.50 | low |
+| E5 | E1 with adv 15.00 USD | 40.95 | 40.95 | 13.65 | 12–17 (1) | not_comparable | medium |
+| E6 | E1 + toll 4.00 USD | 422 `currency_mismatch` at `/additional_expenses/0/currency` | | | | | |
+| E7 | 100 km diesel · 40 mpg_imp measured · 1.50 GBP/L · 1 pax incl. | 10.59 | 10.59 | 5.30 | 4.7–5.9, pt 5.3 (0.1) | not_requested | high |
+| E8 | 100 km · 18 km/L estimate · 1.40 EUR/L · 4 pax incl. · adv 4.00 | 7.78 | 7.78 | 1.56 | 1.2–1.9, pt 1.6 (0.1) | above, +2.44 | low |
+| E9 | E1 with adv 10.00 | 40.95 | 40.95 | 13.65 | 12–17 (1) | below, −3.65 | medium |
+| E10 | E1 measured, price observed 32 days earlier | 40.95 | 40.95 | 13.65 | 12–16 (1) | within | medium (stale cap) |
+| E11 | as E10, 31 days | 40.95 | 40.95 | 13.65 | 12–16 (1) | within | high |
+| E12 | as E10, observed tomorrow | 40.95 | 40.95 | 13.65 | 12–16 (1) | within | high |
+| E13 | 80 km · 30 L/100 km measured · 7.00 GBP/gal_imp · 2 pax incl. · adv 10.00 | 36.95 | 36.95 | 12.32 | 11–14, pt 12 (1) | below, −2.32 | low (typical-range cap) |
+| E14 | 60 km · 6 km/kWh measured · 0 EUR/kWh · parking 4.00 · 1 pax incl. · adv 2.00 | 0.00 | 4.00 | 2.00 | 2.0–2.0 (0.1) | within, 0.00 | high |
+| E15 | 250 km LPG · 9.5 L/100 km official · 0.075 KWD/L · toll 0.500 + parking 1.250 · 3 pax passengers-only · adv 1.500 · MOCK provider distance | 1.781 | 3.531 | 1.177 | 1.1–1.3, pt 1.2 (0.1) | above, +0.323 | medium |
+| E16 | 150 mi · 3.5 mi/kWh official · 0.20 USD/kWh · 1 pax incl. · adv = presented high | 8.57 | 8.57 | 4.29 | 3.8–5.2, pt 4.3 (0.1) | within (on bound) | medium |
+| E17 | 90 km · 9 km/L estimate · 1.00 EUR/L · 1 pax incl. | 10.00 | 10.00 | 5.00 | energy 8–12 (1) | not_requested | low |
+| E18 | 100 km · 9 km/L estimate · 1.50 EUR/L · 1 pax incl. | 16.67 | 16.67 | 8.33 | 6–10, pt 8 (1) | not_requested | low |
+| E19 | 100 mi · 20 mpg_us official · 2.50 USD/gal_us · 1 pax incl. · adv 7.55 | 12.50 | 12.50 | 6.25 | 5.6–7.5, pt 6.3 (0.1) | above, +1.30 | medium |
+| E20 | Maximum valid inputs (20 000 km, 200 kWh/100 km, 10 000 000 EUR/kWh, 10 × 1e9 expenses, 8 pax, adv 1e9) | 400000000000.00 | 410000000000.00 | 51250000000.00 | 41e9–62e9 (1e9) | below | low |
+| E21 | 100 km · 18 km/L estimate · 1.40 EUR/L · 3 pax incl. · adv 1.94 | 7.78 | 7.78 | 1.94 | 1.5–2.4, pt 1.9 (0.1) | within, **0.00** | low |
+| E22 | E3 with adv "1000.00" JPY | 630 | 630 | 315 | 280–380 (10) | above, +685 | medium |
+
+Validation fixtures X01–X16 cover every 422 error code and the precedence rules of §5.4.
+
+### Hand-check of E1
+
+350 × 6.5 ÷ 100 = 22.75 L; × 1.80 = 40.95 EUR; ÷ 3 = 13.65.
+Band −10 %/+20 %: 12.285 – 16.38. Step = 10^(1−1) = 1 → 12 – 17, point 14. 15.00 ∈ [12, 17] → `within_range`.
+
+### Hand-check of E19 (why exact arithmetic matters)
+
+100 mi ÷ 20 mpg_us = 5 US gal × 2.50 = 12.50 USD exactly; ÷ 2 = 6.25.
+High = 12.50 × 1.2 ÷ 2 = **7.5 exactly** → step 0.1 → presented high 7.5. An advertised 7.55 is `above_range`.
+With 28-digit `Decimal` through the canonical path, high becomes 7.5000…01 → ceil 7.6 → `within_range`, which is wrong.

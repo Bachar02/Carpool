@@ -1,0 +1,854 @@
+openapi: 3.1.0
+info:
+  title: Carpool Price Evaluator API
+  version: 1.0.0
+  summary: Stateless evaluation of a carpool offer against a transparent cost estimate.
+  description: |
+    STATUS: M0 draft (revised after Agent 5 review), pending product-owner approval.
+
+    Authoritative contract between the web client and the backend (ADR-0004).
+    Calculation semantics: docs/domain/calculation-spec.md (methodology v1.0.0).
+    Normative examples: contracts/fixtures/evaluations/*.json (full expected responses).
+
+    Conventions:
+    - Decimals are JSON strings; input strings must FULLY match the pattern (no whitespace/newline).
+      Implementations and test harnesses must use full-string matching (ECMA-262 semantics), not
+      Python re.match with '$'.
+    - The server validates in strict mode: no type coercion (2.0 / "2" / true are not integers).
+    - Every money value carries an ISO 4217 currency; every quantity carries a unit.
+    - Explanations are stable codes with typed params; clients localize them.
+    - Evaluations are not persisted.
+    - Unknown paths return 404 (code not_found) and unsupported methods 405 (code method_not_allowed),
+      both as application/problem+json.
+
+    Route / vehicle / energy-price lookup endpoints are reserved for the M2 contract revision.
+    Any lookup carrying place names must use POST (ADR-0005).
+  license:
+    name: Proprietary (TBD by product owner)
+    identifier: LicenseRef-TBD
+servers:
+  - url: /api
+    description: Same-origin deployment (hosting decided in M5)
+tags:
+  - name: evaluation
+  - name: reference
+  - name: operations
+paths:
+  /v1/evaluations:
+    post:
+      tags: [evaluation]
+      operationId: evaluateOffer
+      summary: Evaluate a carpool offer
+      description: |
+        Deterministic for a given request and evaluation timestamp. Nothing is stored.
+        Canonical examples: contracts/fixtures/evaluations/*.json
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationRequest'
+      responses:
+        '200':
+          description: Evaluation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationResult'
+        '400': { $ref: '#/components/responses/MalformedRequest' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /v1/reference:
+    get:
+      tags: [reference]
+      operationId: getReferenceData
+      summary: Supported enumerations, units, currencies, bounds and methodology constants
+      description: |
+        Lets the client build forms and hints without duplicating domain tables or converting units.
+        Static per deployment; clients may cache it for a session. Bounds expressed in input units are
+        rounded INWARD to 2 dp (min up, max down), so any value inside the displayed bounds is accepted;
+        the server validates against exact canonical bounds.
+      responses:
+        '200':
+          description: Reference data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceData'
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /health:
+    get:
+      tags: [operations]
+      operationId: getHealth
+      summary: Liveness check (unversioned, no dependencies checked)
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, const: ok }
+
+components:
+  responses:
+    MalformedRequest:
+      description: Body is not valid JSON or not an object (code `malformed_request`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PayloadTooLarge:
+      description: Body exceeds 16 KiB, enforced while reading, including chunked bodies (code `payload_too_large`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnsupportedMediaType:
+      description: Content-Type is not application/json (code `unsupported_media_type`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationFailed:
+      description: One or more fields are invalid (code `validation_failed`); see `errors` and calculation-spec §5.4
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: Too many requests (code `rate_limited`)
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    InternalError:
+      description: Unexpected server error (code `internal_error`); never includes stack traces or inputs
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    # ================= primitives =================
+    DecimalString:
+      type: string
+      description: Non-negative decimal, plain notation, up to 12 integer and 6 fraction digits. Full-string match.
+      pattern: '^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$'
+      examples: ['350', '6.5', '1.899']
+    SignedDecimalString:
+      type: string
+      description: Output-only signed decimal. Never negative zero.
+      pattern: '^-?(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$'
+      not:
+        pattern: '^-0(\.0+)?$'
+    IntegerString:
+      type: string
+      description: Non-negative integer as a string.
+      pattern: '^(0|[1-9][0-9]{0,5})$'
+    CurrencyCode:
+      type: string
+      description: ISO 4217 alphabetic code from the supported table (GET /v1/reference).
+      pattern: '^[A-Z]{3}$'
+      examples: [EUR, USD, JPY]
+    Money:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount: { $ref: '#/components/schemas/DecimalString' }
+        currency: { $ref: '#/components/schemas/CurrencyCode' }
+    SignedMoney:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount: { $ref: '#/components/schemas/SignedDecimalString' }
+        currency: { $ref: '#/components/schemas/CurrencyCode' }
+    DistanceUnit: { type: string, enum: [km, mi] }
+    ConsumptionUnit:
+      type: string
+      enum: [l_per_100km, km_per_l, mpg_us, mpg_imp, kwh_per_100km, wh_per_km, km_per_kwh, mi_per_kwh]
+    CanonicalConsumptionUnit: { type: string, enum: [l_per_100km, kwh_per_100km] }
+    EnergyUnit:
+      type: string
+      description: Unit in which energy is priced and measured.
+      enum: [l, gal_us, gal_imp, kwh]
+    CanonicalEnergyUnit: { type: string, enum: [l, kwh] }
+    EnergyType: { type: string, enum: [gasoline, diesel, lpg, electricity] }
+    ConsumptionBasis:
+      type: string
+      description: Where the consumption figure comes from. `category_typical` is reserved for M2.
+      enum: [measured, official_rating, estimate]
+    CostSharingMethod: { type: string, enum: [equal_including_driver, equal_passengers_only] }
+    ExpenseKind: { type: string, enum: [toll, parking, ferry, other] }
+    Source:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: |
+        Provenance of an input. In v1 the server trusts this claim (results are not stored or shared; risk R-06).
+        `provider_id` and `retrieved_at` are required when kind = provider and forbidden otherwise.
+      properties:
+        kind: { type: string, enum: [user_entered, provider] }
+        provider_id: { type: string, maxLength: 64, pattern: '^[a-z0-9_.-]+$' }
+        retrieved_at: { type: string, format: date-time }
+      if:
+        properties: { kind: { const: provider } }
+      then:
+        required: [kind, provider_id, retrieved_at]
+      else:
+        not:
+          anyOf:
+            - required: [provider_id]
+            - required: [retrieved_at]
+
+    # ================= request =================
+    DistanceInput:
+      type: object
+      additionalProperties: false
+      required: [value, unit, source]
+      properties:
+        value: { $ref: '#/components/schemas/DecimalString' }
+        unit: { $ref: '#/components/schemas/DistanceUnit' }
+        source: { $ref: '#/components/schemas/Source' }
+    ConsumptionInput:
+      type: object
+      additionalProperties: false
+      required: [value, unit, source]
+      properties:
+        value: { $ref: '#/components/schemas/DecimalString' }
+        unit: { $ref: '#/components/schemas/ConsumptionUnit' }
+        source: { $ref: '#/components/schemas/Source' }
+    EnergyPriceInput:
+      type: object
+      additionalProperties: false
+      required: [amount, currency, per_unit, source]
+      description: amount ≤ 10 000 000 (server-validated, calculation-spec §5.1).
+      properties:
+        amount: { $ref: '#/components/schemas/DecimalString' }
+        currency: { $ref: '#/components/schemas/CurrencyCode' }
+        per_unit: { $ref: '#/components/schemas/EnergyUnit' }
+        observed_on:
+          type: string
+          format: date
+          description: Date the price was observed, if known (calculation-spec §11.1).
+        source: { $ref: '#/components/schemas/Source' }
+    ExpenseInput:
+      type: object
+      additionalProperties: false
+      required: [kind, amount, currency, source]
+      description: amount ≤ 1 000 000 000; significant decimals ≤ currency minor units. Never fuel/charging.
+      properties:
+        kind: { $ref: '#/components/schemas/ExpenseKind' }
+        amount: { $ref: '#/components/schemas/DecimalString' }
+        currency: { $ref: '#/components/schemas/CurrencyCode' }
+        source: { $ref: '#/components/schemas/Source' }
+    OccupancyInput:
+      type: object
+      additionalProperties: false
+      required: [passenger_count, cost_sharing_method]
+      properties:
+        passenger_count:
+          type: integer
+          minimum: 1
+          maximum: 8
+          description: Passengers excluding the driver. Must be a JSON integer token (2.0 is rejected).
+        cost_sharing_method: { $ref: '#/components/schemas/CostSharingMethod' }
+    AdvertisedPriceInput:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      description: Price per passenger; amount ≤ 1 000 000 000; significant decimals ≤ currency minor units.
+      properties:
+        amount: { $ref: '#/components/schemas/DecimalString' }
+        currency: { $ref: '#/components/schemas/CurrencyCode' }
+
+    EvaluationRequest:
+      type: object
+      additionalProperties: false
+      required: [trip, vehicle, energy_price, occupancy]
+      properties:
+        trip:
+          type: object
+          additionalProperties: false
+          required: [distance]
+          properties:
+            distance: { $ref: '#/components/schemas/DistanceInput' }
+        vehicle:
+          type: object
+          additionalProperties: false
+          required: [energy_type, consumption, consumption_basis]
+          properties:
+            energy_type: { $ref: '#/components/schemas/EnergyType' }
+            consumption: { $ref: '#/components/schemas/ConsumptionInput' }
+            consumption_basis: { $ref: '#/components/schemas/ConsumptionBasis' }
+        energy_price: { $ref: '#/components/schemas/EnergyPriceInput' }
+        additional_expenses:
+          type: array
+          maxItems: 10
+          default: []
+          items: { $ref: '#/components/schemas/ExpenseInput' }
+        occupancy: { $ref: '#/components/schemas/OccupancyInput' }
+        advertised_price: { $ref: '#/components/schemas/AdvertisedPriceInput' }
+
+    # ================= response =================
+    EvaluationResult:
+      type: object
+      additionalProperties: false
+      required: [contract_version, methodology_version, evaluated_at, currency, inputs_used, calculation,
+                 estimate, comparison, confidence, assumptions, limitations, warnings]
+      properties:
+        contract_version: { type: string, examples: ['1.0.0'] }
+        methodology_version: { type: string, examples: ['1.0.0'] }
+        evaluated_at:
+          type: string
+          format: date-time
+          description: RFC 3339 UTC, whole seconds, 'Z' suffix (calculation-spec §11.1).
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+          description: Currency of all estimate values (the energy-price currency).
+        inputs_used: { $ref: '#/components/schemas/InputsUsed' }
+        calculation: { $ref: '#/components/schemas/CalculationDetail' }
+        estimate: { $ref: '#/components/schemas/PresentedEstimate' }
+        comparison: { $ref: '#/components/schemas/Comparison' }
+        confidence: { $ref: '#/components/schemas/Confidence' }
+        assumptions:
+          type: array
+          description: Ordered as calculation-spec §11.2.
+          items: { $ref: '#/components/schemas/AssumptionNote' }
+        limitations:
+          type: array
+          items: { $ref: '#/components/schemas/LimitationNote' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/WarningNote' }
+
+    InputsUsed:
+      type: object
+      additionalProperties: false
+      description: Echo of the inputs as accepted (strings exactly as sent), plus the derived divisor.
+      required: [distance, consumption, consumption_basis, energy_type, energy_price, additional_expenses, occupancy]
+      properties:
+        distance: { $ref: '#/components/schemas/DistanceInput' }
+        consumption: { $ref: '#/components/schemas/ConsumptionInput' }
+        consumption_basis: { $ref: '#/components/schemas/ConsumptionBasis' }
+        energy_type: { $ref: '#/components/schemas/EnergyType' }
+        energy_price: { $ref: '#/components/schemas/EnergyPriceInput' }
+        additional_expenses:
+          type: array
+          items: { $ref: '#/components/schemas/ExpenseInput' }
+        occupancy:
+          type: object
+          additionalProperties: false
+          required: [passenger_count, cost_sharing_method, cost_sharing_divisor]
+          properties:
+            passenger_count: { type: integer, minimum: 1, maximum: 8 }
+            cost_sharing_method: { $ref: '#/components/schemas/CostSharingMethod' }
+            cost_sharing_divisor: { type: integer, minimum: 1, maximum: 9 }
+        advertised_price: { $ref: '#/components/schemas/AdvertisedPriceInput' }
+
+    CalculationDetail:
+      type: object
+      additionalProperties: false
+      description: |
+        Detail values for transparency (calculation-spec §9.1): money at currency minor units, quantities at
+        2 dp, canonical price at 6 dp, each rounded half away from zero from exact values. Parts may not sum exactly.
+      required: [distance, consumption_canonical, energy_quantity, energy_quantity_in_price_unit, energy_price_canonical,
+                 energy_cost, additional_expenses_total, trip_expenses, suggested_contribution_per_passenger, steps]
+      properties:
+        distance:
+          type: object
+          additionalProperties: false
+          required: [value, unit]
+          properties:
+            value: { $ref: '#/components/schemas/DecimalString' }
+            unit: { type: string, const: km }
+        consumption_canonical:
+          type: object
+          additionalProperties: false
+          required: [value, unit]
+          properties:
+            value: { $ref: '#/components/schemas/DecimalString' }
+            unit: { $ref: '#/components/schemas/CanonicalConsumptionUnit' }
+        energy_quantity:
+          type: object
+          additionalProperties: false
+          required: [value, unit]
+          properties:
+            value: { $ref: '#/components/schemas/DecimalString' }
+            unit: { $ref: '#/components/schemas/CanonicalEnergyUnit' }
+        energy_quantity_in_price_unit:
+          type: object
+          additionalProperties: false
+          required: [value, unit]
+          properties:
+            value: { $ref: '#/components/schemas/DecimalString' }
+            unit: { $ref: '#/components/schemas/EnergyUnit' }
+        energy_price_canonical:
+          type: object
+          additionalProperties: false
+          required: [amount, currency, per_unit]
+          properties:
+            amount: { $ref: '#/components/schemas/DecimalString' }
+            currency: { $ref: '#/components/schemas/CurrencyCode' }
+            per_unit: { $ref: '#/components/schemas/CanonicalEnergyUnit' }
+        energy_cost: { $ref: '#/components/schemas/Money' }
+        additional_expenses_total: { $ref: '#/components/schemas/Money' }
+        trip_expenses: { $ref: '#/components/schemas/Money' }
+        suggested_contribution_per_passenger: { $ref: '#/components/schemas/Money' }
+        steps:
+          type: array
+          description: All nine steps, always in calculation-spec §6 order.
+          minItems: 9
+          maxItems: 9
+          prefixItems:
+            - { $ref: '#/components/schemas/StepDistanceToKm' }
+            - { $ref: '#/components/schemas/StepConsumptionToCanonical' }
+            - { $ref: '#/components/schemas/StepEnergyQuantity' }
+            - { $ref: '#/components/schemas/StepEnergyPriceToCanonical' }
+            - { $ref: '#/components/schemas/StepEnergyCost' }
+            - { $ref: '#/components/schemas/StepAdditionalExpensesTotal' }
+            - { $ref: '#/components/schemas/StepTripExpenses' }
+            - { $ref: '#/components/schemas/StepContributionPerPassenger' }
+            - { $ref: '#/components/schemas/StepConsumptionBand' }
+          items: false
+
+    StepDistanceToKm:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: distance_to_km }
+        params:
+          type: object
+          additionalProperties: false
+          required: [input_value, input_unit, distance_km]
+          properties:
+            input_value: { $ref: '#/components/schemas/DecimalString' }
+            input_unit: { $ref: '#/components/schemas/DistanceUnit' }
+            distance_km: { $ref: '#/components/schemas/DecimalString' }
+    StepConsumptionToCanonical:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: consumption_to_canonical }
+        params:
+          type: object
+          additionalProperties: false
+          required: [input_value, input_unit, canonical_value, canonical_unit]
+          properties:
+            input_value: { $ref: '#/components/schemas/DecimalString' }
+            input_unit: { $ref: '#/components/schemas/ConsumptionUnit' }
+            canonical_value: { $ref: '#/components/schemas/DecimalString' }
+            canonical_unit: { $ref: '#/components/schemas/CanonicalConsumptionUnit' }
+    StepEnergyQuantity:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: energy_quantity }
+        params:
+          type: object
+          additionalProperties: false
+          required: [distance_km, consumption, consumption_unit, energy_quantity, energy_unit]
+          properties:
+            distance_km: { $ref: '#/components/schemas/DecimalString' }
+            consumption: { $ref: '#/components/schemas/DecimalString' }
+            consumption_unit: { $ref: '#/components/schemas/CanonicalConsumptionUnit' }
+            energy_quantity: { $ref: '#/components/schemas/DecimalString' }
+            energy_unit: { $ref: '#/components/schemas/CanonicalEnergyUnit' }
+    StepEnergyPriceToCanonical:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: energy_price_to_canonical }
+        params:
+          type: object
+          additionalProperties: false
+          required: [input_amount, input_per_unit, canonical_amount, canonical_per_unit, currency]
+          properties:
+            input_amount: { $ref: '#/components/schemas/DecimalString' }
+            input_per_unit: { $ref: '#/components/schemas/EnergyUnit' }
+            canonical_amount: { $ref: '#/components/schemas/DecimalString' }
+            canonical_per_unit: { $ref: '#/components/schemas/CanonicalEnergyUnit' }
+            currency: { $ref: '#/components/schemas/CurrencyCode' }
+    StepEnergyCost:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: energy_cost }
+        params:
+          type: object
+          additionalProperties: false
+          required: [energy_quantity, energy_unit, unit_price, energy_cost, currency]
+          properties:
+            energy_quantity: { $ref: '#/components/schemas/DecimalString' }
+            energy_unit: { $ref: '#/components/schemas/CanonicalEnergyUnit' }
+            unit_price: { $ref: '#/components/schemas/DecimalString' }
+            energy_cost: { $ref: '#/components/schemas/DecimalString' }
+            currency: { $ref: '#/components/schemas/CurrencyCode' }
+    StepAdditionalExpensesTotal:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: additional_expenses_total }
+        params:
+          type: object
+          additionalProperties: false
+          required: [item_count, total, currency]
+          properties:
+            item_count: { $ref: '#/components/schemas/IntegerString' }
+            total: { $ref: '#/components/schemas/DecimalString' }
+            currency: { $ref: '#/components/schemas/CurrencyCode' }
+    StepTripExpenses:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: trip_expenses }
+        params:
+          type: object
+          additionalProperties: false
+          required: [energy_cost, additional_expenses_total, trip_expenses, currency]
+          properties:
+            energy_cost: { $ref: '#/components/schemas/DecimalString' }
+            additional_expenses_total: { $ref: '#/components/schemas/DecimalString' }
+            trip_expenses: { $ref: '#/components/schemas/DecimalString' }
+            currency: { $ref: '#/components/schemas/CurrencyCode' }
+    StepContributionPerPassenger:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: contribution_per_passenger }
+        params:
+          type: object
+          additionalProperties: false
+          required: [trip_expenses, divisor, contribution, currency]
+          properties:
+            trip_expenses: { $ref: '#/components/schemas/DecimalString' }
+            divisor: { $ref: '#/components/schemas/IntegerString' }
+            contribution: { $ref: '#/components/schemas/DecimalString' }
+            currency: { $ref: '#/components/schemas/CurrencyCode' }
+    StepConsumptionBand:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: consumption_band }
+        params: { $ref: '#/components/schemas/BandParams' }
+    BandParams:
+      type: object
+      additionalProperties: false
+      required: [basis, lower_pct, upper_pct]
+      properties:
+        basis: { $ref: '#/components/schemas/ConsumptionBasis' }
+        lower_pct: { $ref: '#/components/schemas/IntegerString' }
+        upper_pct: { $ref: '#/components/schemas/IntegerString' }
+
+    PresentedRange:
+      type: object
+      additionalProperties: false
+      description: |
+        Headline range (calculation-spec §9.2). low/point/high/step are written with exactly
+        max(0, -log10(step)) decimal places. `currency` always equals EvaluationResult.currency.
+      required: [low, point, high, step, currency]
+      properties:
+        low: { $ref: '#/components/schemas/DecimalString' }
+        point: { $ref: '#/components/schemas/DecimalString' }
+        high: { $ref: '#/components/schemas/DecimalString' }
+        step: { $ref: '#/components/schemas/DecimalString' }
+        currency: { $ref: '#/components/schemas/CurrencyCode' }
+
+    PresentedEstimate:
+      type: object
+      additionalProperties: false
+      required: [energy_cost, trip_expenses, suggested_contribution, range_basis, contribution_by_passenger_count]
+      properties:
+        energy_cost: { $ref: '#/components/schemas/PresentedRange' }
+        trip_expenses: { $ref: '#/components/schemas/PresentedRange' }
+        suggested_contribution: { $ref: '#/components/schemas/PresentedRange' }
+        range_basis:
+          type: object
+          additionalProperties: false
+          required: [source, basis, lower_pct, upper_pct]
+          properties:
+            source: { type: string, const: consumption_basis }
+            basis: { $ref: '#/components/schemas/ConsumptionBasis' }
+            lower_pct: { $ref: '#/components/schemas/IntegerString' }
+            upper_pct: { $ref: '#/components/schemas/IntegerString' }
+        contribution_by_passenger_count:
+          type: array
+          description: Presented contribution for passenger_count 1..8 under the request's sharing method (ascending).
+          minItems: 8
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [passenger_count, cost_sharing_divisor, suggested_contribution]
+            properties:
+              passenger_count: { type: integer, minimum: 1, maximum: 8 }
+              cost_sharing_divisor: { type: integer, minimum: 1, maximum: 9 }
+              suggested_contribution: { $ref: '#/components/schemas/PresentedRange' }
+
+    Comparison:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [compared, not_comparable, not_requested] }
+        reason: { type: string, enum: [currency_mismatch] }
+        advertised_price: { $ref: '#/components/schemas/AdvertisedPriceInput' }
+        position:
+          type: string
+          enum: [below_range, within_range, above_range]
+          description: Against the presented contribution range, inclusive bounds.
+        difference_from_point:
+          $ref: '#/components/schemas/SignedMoney'
+          description: Detail-only (calculation-spec §10.2). advertised − exact contribution; never the headline.
+      oneOf:
+        - properties: { status: { const: compared } }
+          required: [status, advertised_price, position, difference_from_point]
+          not: { required: [reason] }
+        - properties: { status: { const: not_comparable } }
+          required: [status, reason, advertised_price]
+          not:
+            anyOf:
+              - required: [position]
+              - required: [difference_from_point]
+        - properties: { status: { const: not_requested } }
+          required: [status]
+          not:
+            anyOf:
+              - required: [reason]
+              - required: [advertised_price]
+              - required: [position]
+              - required: [difference_from_point]
+
+    Confidence:
+      type: object
+      additionalProperties: false
+      required: [level, factors]
+      properties:
+        level:
+          type: string
+          enum: [high, medium, low]
+          description: Reliability of inputs; not a statistical probability.
+        factors:
+          type: array
+          description: Base factor first, then caps in calculation-spec §11.1 order.
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum: [consumption_measured, consumption_official_rating, consumption_estimate,
+                   consumption_outside_typical_range, energy_price_stale]
+
+    # ---------- explanation codes (calculation-spec §11.2) ----------
+    NoteWithoutParams:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { type: string }
+    AssumptionNote:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [code, params]
+          properties:
+            code: { const: cost_sharing_method }
+            params:
+              type: object
+              additionalProperties: false
+              required: [method, divisor]
+              properties:
+                method: { $ref: '#/components/schemas/CostSharingMethod' }
+                divisor: { $ref: '#/components/schemas/IntegerString' }
+        - type: object
+          additionalProperties: false
+          required: [code, params]
+          properties:
+            code: { const: consumption_band }
+            params: { $ref: '#/components/schemas/BandParams' }
+        - allOf:
+            - $ref: '#/components/schemas/NoteWithoutParams'
+            - properties:
+                code:
+                  enum: [advertised_price_per_passenger, distance_as_provided, energy_price_as_provided,
+                         energy_price_date_unknown, consumption_constant_conditions,
+                         official_rating_may_understate, ev_charging_losses_may_be_excluded]
+    LimitationNote:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [code, params]
+          properties:
+            code: { const: no_currency_conversion }
+            params:
+              type: object
+              additionalProperties: false
+              required: [estimate_currency, advertised_currency]
+              properties:
+                estimate_currency: { $ref: '#/components/schemas/CurrencyCode' }
+                advertised_currency: { $ref: '#/components/schemas/CurrencyCode' }
+        - allOf:
+            - $ref: '#/components/schemas/NoteWithoutParams'
+            - properties:
+                code: { enum: [excludes_vehicle_operating_costs, no_tolls_included] }
+    WarningNote:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [code, params]
+          properties:
+            code: { const: consumption_outside_typical_range }
+            params:
+              type: object
+              additionalProperties: false
+              required: [typical_min, typical_max, unit]
+              description: Typical range in the user's input consumption unit (min < max, 2 dp, rounded inward).
+              properties:
+                typical_min: { $ref: '#/components/schemas/DecimalString' }
+                typical_max: { $ref: '#/components/schemas/DecimalString' }
+                unit: { $ref: '#/components/schemas/ConsumptionUnit' }
+        - type: object
+          additionalProperties: false
+          required: [code, params]
+          properties:
+            code: { const: energy_price_stale }
+            params:
+              type: object
+              additionalProperties: false
+              required: [observed_on, age_days]
+              properties:
+                observed_on: { type: string, format: date }
+                age_days: { $ref: '#/components/schemas/IntegerString' }
+        - allOf:
+            - $ref: '#/components/schemas/NoteWithoutParams'
+            - properties:
+                code: { enum: [zero_distance, energy_price_zero] }
+
+    # ---------- reference data ----------
+    ReferenceData:
+      type: object
+      additionalProperties: false
+      required: [contract_version, methodology_version, energy_types, currencies, consumption_units,
+                 consumption_bases, bounds, stale_price_threshold_days, defaults]
+      properties:
+        contract_version: { type: string }
+        methodology_version: { type: string }
+        energy_types:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [energy_type, consumption_units, price_units]
+            properties:
+              energy_type: { $ref: '#/components/schemas/EnergyType' }
+              consumption_units:
+                type: array
+                items: { $ref: '#/components/schemas/ConsumptionUnit' }
+              price_units:
+                type: array
+                items: { $ref: '#/components/schemas/EnergyUnit' }
+        currencies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, minor_units]
+            properties:
+              code: { $ref: '#/components/schemas/CurrencyCode' }
+              minor_units: { type: integer, minimum: 0, maximum: 3 }
+        consumption_units:
+          type: array
+          description: Hard and typical bounds expressed in each input unit (informational, 2 dp).
+          items:
+            type: object
+            additionalProperties: false
+            required: [unit, hard_min, hard_max, typical_min, typical_max]
+            properties:
+              unit: { $ref: '#/components/schemas/ConsumptionUnit' }
+              hard_min: { $ref: '#/components/schemas/DecimalString' }
+              hard_max: { $ref: '#/components/schemas/DecimalString' }
+              typical_min: { $ref: '#/components/schemas/DecimalString' }
+              typical_max: { $ref: '#/components/schemas/DecimalString' }
+        consumption_bases:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [basis, lower_pct, upper_pct, base_confidence]
+            properties:
+              basis: { $ref: '#/components/schemas/ConsumptionBasis' }
+              lower_pct: { $ref: '#/components/schemas/IntegerString' }
+              upper_pct: { $ref: '#/components/schemas/IntegerString' }
+              base_confidence: { type: string, enum: [high, medium, low] }
+        bounds:
+          type: object
+          additionalProperties: false
+          required: [max_distance_km, passenger_count_min, passenger_count_max, max_additional_expenses,
+                     max_energy_price, max_expense_amount, max_advertised_price]
+          properties:
+            max_distance_km: { $ref: '#/components/schemas/DecimalString' }
+            passenger_count_min: { type: integer }
+            passenger_count_max: { type: integer }
+            max_additional_expenses: { type: integer }
+            max_energy_price: { $ref: '#/components/schemas/DecimalString' }
+            max_expense_amount: { $ref: '#/components/schemas/DecimalString' }
+            max_advertised_price: { $ref: '#/components/schemas/DecimalString' }
+        stale_price_threshold_days: { type: integer }
+        defaults:
+          type: object
+          additionalProperties: false
+          required: [cost_sharing_method]
+          description: UI pre-selections approved by the product owner. The API itself never applies them.
+          properties:
+            cost_sharing_method: { $ref: '#/components/schemas/CostSharingMethod' }
+
+    # ---------- errors ----------
+    Problem:
+      type: object
+      description: RFC 9457 problem details with project extensions.
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, examples: ['about:blank'] }
+        title: { type: string }
+        status: { type: integer }
+        detail:
+          type: string
+          description: Developer-facing English text. Never echoes submitted values or secrets.
+        code:
+          type: string
+          enum: [malformed_request, payload_too_large, unsupported_media_type, validation_failed,
+                 rate_limited, not_found, method_not_allowed, internal_error]
+        errors:
+          type: array
+          description: Present for validation_failed. Order not significant; at most one error per pointer.
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, code]
+            properties:
+              pointer:
+                type: string
+                description: RFC 6901 JSON Pointer into the request body, e.g. /additional_expenses/0/currency
+              code:
+                type: string
+                enum: [required, unknown_field, invalid_type, invalid_decimal, value_out_of_range,
+                       too_many_decimal_places, too_many_items, unknown_currency, currency_mismatch,
+                       unit_incompatible_with_energy_type, unsupported_value, date_in_future]
+              params:
+                type: object
+                additionalProperties: { type: string }

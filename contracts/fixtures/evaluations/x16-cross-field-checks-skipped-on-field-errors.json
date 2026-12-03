@@ -1,0 +1,66 @@
+{
+  "id": "X16",
+  "title": "Cross-field checks do not run when field-level errors exist",
+  "spec_ref": "docs/domain/calculation-spec.md section 5.4",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "-5",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "gasoline",
+      "consumption": {
+        "value": "6.5",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "official_rating"
+    },
+    "energy_price": {
+      "amount": "1.80",
+      "currency": "EUR",
+      "per_unit": "l",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [
+      {
+        "kind": "toll",
+        "amount": "4.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    ],
+    "occupancy": {
+      "passenger_count": 2,
+      "cost_sharing_method": "equal_including_driver"
+    },
+    "advertised_price": {
+      "amount": "15.00",
+      "currency": "EUR"
+    }
+  },
+  "expected_status": 422,
+  "expected": {
+    "status": 422,
+    "code": "validation_failed",
+    "errors": [
+      {
+        "pointer": "/trip/distance/value",
+        "code": "invalid_decimal"
+      }
+    ]
+  }
+}
