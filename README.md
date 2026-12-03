@@ -4,7 +4,7 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 
 ## Status
 
-**Milestone M0 (architecture, specifications, contracts).** No application code exists yet. Nothing described in the documents below is implemented.
+**Milestone M0 (architecture, specifications, contracts):** approved in principle; numerical limits and the occupancy definition await product-owner approval. No application code exists yet. Nothing described in the documents below is implemented.
 
 ## Documents
 
@@ -21,6 +21,7 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 | [contracts/fixtures/](contracts/fixtures/README.md) | Canonical worked examples |
 | [docs/engineering/testing-and-integration.md](docs/engineering/testing-and-integration.md) | Testing conventions and workflow |
 | [docs/reviews/](docs/reviews/) | Independent review findings |
+| [docs/plans/M1-execution-plan.md](docs/plans/M1-execution-plan.md) | Proposed M1 plan (not started) |
 
 ## Setup
 

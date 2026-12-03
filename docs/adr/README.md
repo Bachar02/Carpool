@@ -9,7 +9,7 @@
 | [0003](0003-units-money-and-precision.md) | Explicit units, money and exact arithmetic | Proposed (revised after review Q-01) |
 | [0004](0004-contract-first-api.md) | Contract-first API with OpenAPI as source of truth | Proposed |
 | [0005](0005-privacy-and-logging.md) | Stateless evaluation, privacy and logging | Proposed |
-| [0006](0006-pricing-semantics.md) | Cost-sharing, comparison and presentation semantics | Proposed (product-owner decisions recorded; calculation-spec §13 open) |
+| [0006](0006-pricing-semantics.md) | Cost-sharing, comparison and presentation semantics | Proposed (pricing decisions made 2026-12-03; limits and occupancy definition pending) |
 | [0007](0007-security-baseline.md) | Web and API security baseline | Proposed (from review Q-15) |
 
 Template: **Status · Context · Decision · Consequences · Alternatives considered**.

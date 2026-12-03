@@ -240,3 +240,125 @@ New-finding counts: **Critical 0, High 0, Medium 3** (Q-28, Q-29, Q-30), **Low 4
   2. Agent 1 fixing **Q-28, Q-29 and Q-30** in the spec, contract and fixtures before Agent 3 begins M1 validation and serialization code. All three are small, document-level changes. If any is deferred, record it as an M1 entry item.
 - Q-31 – Q-36 can be handled during M1.
 - Agent 5 will re-run `oracle2.py`, `verify_fixtures2.py`, `contract_checks2.py` and `property2.py` against any further revision, and will move them to `backend/tests/verification/` and `backend/tests/contract/` in M1.
+
+---
+
+## Re-verification (round 3)
+
+**Reviewer:** Agent 5 · **Date:** 2026-12-03 · **Scope:** the product-owner decisions D1–D9 (calculation-spec §13.1), the new limits register (§5.6), the rewritten §8, §10.2, §11.1 and §13, ADR-0006, `docs/adr/README.md`, risk-register R-03/R-13, `contracts/openapi.yaml`, `README.md`, the new `docs/plans/M1-execution-plan.md`, and the round-2 entries in `M0-review-resolution.md`.
+
+### Method (what was actually run)
+
+Constraints were the same as before: no git, no network, no installs, and only Agent 5's own `qa\` folder in the scratchpad. Agent 1's run of `openapi-spec-validator` via uvx could not be reproduced here, because it would need a download.
+
+| Script | What it does |
+|---|---|
+| `verify_fixtures2.py`, `contract_checks2.py`, `property2.py` | Re-run unchanged against the current files |
+| `oracle3.py` / `verify_fixtures3.py` | `oracle2.py` plus one change: the §5.2 warning params are now rounded **inward** (min up, max down), per the revised spec. All 38 fixtures re-run against it. |
+| `checks3.py` | Negative control, the E17–E19 Decimal-28 check and the §15 table, run against `oracle3` |
+| `limits3.py` | Recomputes every number in §5.6 from the §4 constants with exact fractions. Checks that each displayed bound lies inside the exact range. Evaluates the worst-case output at the maxima of L1/L4/L6/L7/L8 (estimate and official bands). Measures the largest compact valid request. |
+| Inline checks | D5 residue grep over `contracts/`. D6: every undated-price fixture carries `energy_price_date_unknown` and keeps its base confidence. D7: all 21 success fixtures carry 8 occupancy rows. |
+
+### Results
+
+| Check | Result |
+|---|---|
+| All 38 fixtures, under `oracle2` and under `oracle3` | **21/21 success fixtures (full JSON equality) and 17/17 validation fixtures match.** 3 992 leaf values. No fixture contains an inverse-unit typical-range warning, so the change to inward rounding affects none of them (consistent with Agent 1's note). |
+| Contract | 52 distinct `$ref`s, all resolved; 46 schemas meta-valid. All fixtures valid under ECMA full-match semantics, including the new `evaluated_at` pattern. Mutations: 18/18 rejected; a negative `IntegerString` is now rejected (the Q-33 fix is confirmed). |
+| Property sweep (seed 11) | 0 schema failures and 0 range-guarantee violations. The occupancy table has 2 cases of a rising presented **low** and 0 of a rising presented **point**. This matches the new §8 statement: bounds may rise, points do not. |
+| Typical-range warnings under inward rounding | `117.61 mpg_us` → `9.41–117.60`; `7.77 mi_per_kwh` → `1.56–7.76`. The value is no longer inside the displayed range, so **Q-28 is fixed in the rule.** |
+| §15 summary table (21 rows) vs fixtures | **0 mismatches.** E17–E19 still differ under Decimal-28, so they still pin Q-01. |
+| D5 residue | No occurrence of `advertised_total_all_passengers` or `all_passengers_pay…` under `contracts/` |
+| D6 | 16 undated-price fixtures (excluding those capped by the typical-range rule) keep their base confidence, and all 21 carry the assumption iff `observed_on` is absent |
+
+### §5.6 limits register: independent recomputation
+
+| Limit | Spec value | Agent 5 (exact, inward to 2 dp) | Displayed bound accepted / not flagged | Rule, code, pointer vs §5.1–§5.4 and contract |
+|---|---|---|---|---|
+| L1 | 20 000 km = 12 427.42 mi | 12 427.4238… → **12427.42** | yes | Matches §5.1, X04, `ReferenceData.max_distance_km` |
+| L2 | km/L 1–200; mpg_us 2.36–470.42; mpg_imp 2.83–564.96 | **1.00–200.00; 2.36–470.42; 2.83–564.96** | yes (all six) | Matches §5.1 and §5.4 phase 3 and X05 |
+| L3 | km/L 4–50; mpg_us 9.41–117.6; mpg_imp 11.3–141.24 | **4.00–50.00; 9.41–117.60; 11.30–141.24** | yes | Matches §5.2 and §11.1 (cap at low) and E13 |
+| L4 | Wh/km 10–2000; km/kWh 0.5–100; mi/kWh 0.32–62.13 | **10.00–2000.00; 0.50–100.00; 0.32–62.13** | yes | Matches §5.1 |
+| L5 | Wh/km 80–400; km/kWh 2.5–12.5; mi/kWh 1.56–7.76 | **80.00–400.00; 2.50–12.50; 1.56–7.76** | yes | Matches §5.2 |
+| L6–L9 | 10⁷ / 10⁹ / 10 / 10⁹ | as stated | — | Match §5.1, the contract descriptions and `ReferenceData.bounds`; the pointers are as in §5.4 |
+| L10 | 1–8 passengers excluding the driver | as stated | — | Matches §5.1, §5.4 (type in phase 1, range in phase 2) and the contract `maximum: 8` (pending §13.2) |
+| L11, L12 | > 31 days; ≤ evaluation date + 1 | as stated | — | Match §11.1 and E10–E12/X14 |
+| L13, L14, L15 | pattern; minor units; 16 KiB → 413 | as stated | — | Match §3.5, X01–X03, X06/E22, ADR-0004/0007 and the `PayloadTooLarge` response |
+| Derived max output | 490 000 000 000 | **490000000000** (trip-expenses high and the 1-passenger contribution under passengers-only; same for the estimate and official bands). Largest numeric string in the whole response. | — | Fits the 12-digit pattern (verified) |
+| L15 "largest valid request ≈ 3 KiB" | — | **3 147 bytes (3.07 KiB)** compact JSON with 64-character provider ids on every source | — | Holds for compact JSON. Whitespace and `retrieved_at` fractional digits are unbounded except by the 16 KiB cap (Q-42). |
+
+All numbers agree with the spec. Some register entries are written with fewer than two decimals ("117.6", "11.3", "0.5"); they are numerically identical (see Q-41).
+
+### Decisions D1–D9 vs spec, ADR-0006, contract and fixtures
+
+| Decision | Spec | ADR-0006 | Contract | Fixtures (verified by oracle) |
+|---|---|---|---|---|
+| D1 bands | §5.3 | 8 | `range_basis`, `BandParams` | all 21 |
+| D2 31 days | §11.1, L11 | 9 | `stale_price_threshold_days` | E10/E11 |
+| D3 displayed-range comparison | §10.2 | 10; R-13 *Accepted* | `position` description | E16 (on bound), E19 |
+| D4 detail-only difference | §10.2 | 11 | `difference_from_point` description | — (UI rule) |
+| D5 field removed | §10.2 | 12 | absent; mutation rejected | absent (grep) |
+| D6 no cap for unknown date | §11.1 | 13 | — | 16 fixtures keep base confidence |
+| D7 occupancy table incl. driver labelling | §8 | 14 | description updated (rows labelled by total occupants) | 8 rows in all 21 |
+| D8 most influential factors | §1, §13.1 | 15 | — | — |
+| D9 exact arithmetic, fixtures kept | §3, §15 | — | — | 38/38 unchanged and matching; E17–E19 pin Q-01 |
+
+**Result:** consistent across all four artefacts. The ADR-0006 status line and the ADR index correctly leave only the limits and the occupancy definition pending.
+
+### Occupancy conflict (§13.2): assessment
+
+Agent 1's description is **accurate in substance**. The PO's wording ("max 8 occupants including the driver"; "table for 1–8 occupants") does conflict with the contract (`passenger_count` 1–8 excluding the driver = up to 9 occupants), and E20 uses 8 passengers. Three precision points and one missing option:
+
+1. **Option A is a larger change than "regenerate E20 and the 8th row".** The 8th row is *removed*, not regenerated, so every success fixture file changes, although no existing value changes. The contract also changes:
+   - `passenger_count` maximum 8 → 7, in the request and in `inputs_used`;
+   - `cost_sharing_divisor` maximum 9 → 8;
+   - `contribution_by_passenger_count` `minItems`/`maxItems` 8 → 7, and the row `passenger_count` maximum → 7;
+   - `ReferenceData.bounds.passenger_count_max` → 7;
+   - L10 in §5.6.
+
+   E20's values do change, because 8 → 7 passengers changes the divisor. A fixture rejecting `passenger_count: 8` should be added. The contract is still pre-release, so no `/v2` is needed, but `methodology_version` should note the change.
+2. **The literal "table for 1–8 occupants" fits neither option.** A 1-occupant row (driver alone) has no passenger. Under `equal_passengers_only` its divisor would be 0, so it is undefined, not merely uninformative. Both options drop it. The PO should be told explicitly that the table starts at 2 occupants.
+3. **Option B** keeps the values, but it does not satisfy the PO's "8 including the driver" wording; it needs the PO to reverse that part of the instruction. The labelling half of B is already in the contract description and §8.
+4. **Missing option C: make the API input the total occupant count.** Replace `passenger_count` with `occupant_count` (including the driver; 2–8 under A's cap, or 2–9 under B's). The rows are then keyed by `occupant_count`, and the divisor is `occupant_count` (including driver) or `occupant_count − 1` (passengers only). This matches the PO's mental model and the required UI labels, and removes the off-by-one translation that the frontend and every reader would otherwise carry. The cost is a breaking rename, which is cheapest now, before any code exists. The computed values are identical to A or B for the same group size.
+
+**Recommendation:** present A, B and C to the PO in total-occupant terms. If the PO confirms "8 including the driver", prefer **C (with A's cap)** over A, because the API vocabulary then matches the decision text. Agent 5 will re-verify whichever fixtures are regenerated.
+
+### M1 execution plan: review
+
+The plan is consistent with ADR-0001–0007 on layering, strict validation, exact arithmetic, the security baseline, push approval and the no-calculation rule for the client. Gaps and conflicts are listed as Q-37 – Q-40. Points that are **not** findings: running Agent 2's scaffold and Agent 4's research in parallel during M1 is allowed by AGENT_TEAM §12 ("milestones may overlap after contracts are stable"), and the plan keeps both free of calculation and provider code.
+
+### Status of round-2 findings
+
+| ID | Status | Evidence |
+|---|---|---|
+| Q-07 | **Closed** | Decided D3; R-13 Accepted |
+| Q-08, Q-09, Q-10 | **Closed** | D4, D5 (removal verified), D7/D8 |
+| Q-06 (cap) | **Closed** | D6; verified in 16 fixtures |
+| Q-28 | **Closed** (rule) | Spec §5.2, §5.6 and contract descriptions say inward; oracle3 confirms; all §5.6 bounds recomputed and accepted. No fixture exercises it → Q-37. |
+| Q-29 | **Closed** (spec) | §5.4 rules added; fixtures deferred to the M1 entry criteria |
+| Q-30 | **Closed** | §11.1 and the contract `pattern` on `evaluated_at`; all fixtures conform |
+| Q-31 | **Closed** | §8 written line by line; ADR-0006 §5 aligned |
+| Q-32 | **Closed** (documented) | §8; sweep: points never rise, bounds can |
+| Q-33 | **Closed** | `IntegerString` non-negative (mutation rejected); non-schema assertions listed in testing doc §2 |
+| Q-34 | **Deferred** to M1 entry (plan §2.3) | — |
+| Q-35 | **Accepted** | — |
+| Q-36 | **Closed** | ADR-0005 §6 excludes place names even from session storage |
+
+### New findings (round 3)
+
+| ID | Severity | Area | Finding | Evidence | Recommendation |
+|---|---|---|---|---|---|
+| Q-37 | Medium | test | **The inward-rounding rule and `GET /v1/reference` have no normative fixture.** No fixture has a typical-range warning in an inverse unit, which is the only place the Q-28 rule shows, and there is no reference-data fixture, although the plan's goal is to reproduce fixtures "for `POST /v1/evaluations` and `GET /v1/reference`". The M1 entry criteria list only the Q-29 and Q-34 fixtures. | spec §5.2, §5.6; plan §1, §2.3; fixtures (none with an `mpg_*`/`mi_per_kwh`/`km_per_*` warning) | Add to entry criterion 3: (a) a warning fixture such as `117.61 mpg_us`, expecting `9.41`/`117.60`, plus one for `mi_per_kwh`; (b) a full `GET /v1/reference` fixture carrying the §5.6 derived values. Agent 5 has computed the expected values (`limits3.py`). |
+| Q-38 | Low | process | **Conflicting ownership and timing for the Q-29 fixtures.** The resolution doc says they are "added in M1 by Agent 3". The plan §2.3 says Agent 1 adds them *before* M1 starts, through the contract-change process. `contracts/fixtures/` is owned by Agent 1 (overview §3). | M0-review-resolution.md Q-29; plan §2 | Align the resolution doc with the plan (Agent 1, before M1). |
+| Q-39 | Low | plan | **Plan gates and dependencies don't match the testing doc and ADR-0002.** (a) Plan §6 omits `npm audit --omit=dev` and the secret scan, both required by testing doc §3 and ADR-0007, although M1 creates the frontend scaffold. (b) The 100 % branch-coverage gate needs a coverage tool, and the §9.3 gate uses `openapi-spec-validator` via uvx; neither is in ADR-0002, which requires a justification for additions. (c) Plan §1 says "byte for byte", but the fixtures README specifies exact **JSON** equality (key order and whitespace are not defined). | plan §1, §6, §9.3; testing doc §3; ADR-0002 | Add the missing gates. List coverage.py and openapi-spec-validator, with justification, in ADR-0002 or the M1 dependency note. Replace "byte for byte" with "exact JSON equality". |
+| Q-40 | Low | architecture | The plan introduces `domain/numbers.py` and `domain/validation.py`, which are not in the overview §3 file list. Its `domain/validation.py` covers L1–L15, but L13 (decimal syntax) and L15 (body size) are API-boundary limits. Limits defined in both `api/validation.py` and `domain/validation.py` would duplicate the constants that `/v1/reference` must also expose. | plan §4.8, §5.2; overview §3; spec §5.6 | Keep one limits module in the domain as the single source of constants, used by both validators and `/v1/reference`. Assign L13 and L15 to `api`. Update the overview file list. |
+| Q-41 | Low | spec / contract | The string format of the `ReferenceData` input-unit bounds is not fixed. The §5.6 text writes "117.6", "11.3", "0.5", while §5.2 says "2 dp" (and warning params use exactly 2 dp, e.g. `"117.60"`). | spec §5.2, §5.6; openapi `ReferenceData.consumption_units` | State "exactly 2 decimal places" for `ReferenceData` bounds, and pin it with the Q-37 reference fixture. |
+| Q-42 | Info | security | The L15 rationale ("largest valid request ≈ 3 KiB") holds for compact JSON (3 147 bytes measured). `retrieved_at` has no `maxLength`, and JSON whitespace is unbounded, so the 16 KiB streaming cap, not the schema, is the real bound. This is acceptable. | spec §5.6 L15; openapi `Source.retrieved_at` | Optionally add `maxLength: 35` to `retrieved_at`. |
+
+New-finding counts: **Critical 0, High 0, Medium 1** (Q-37), **Low 4** (Q-38 – Q-41), **Info 1** (Q-42).
+
+### Verdict (round 3)
+
+- **No Critical or High findings are open.** All 38 fixtures still match an independent oracle exactly. Every number in the limits register, including the derived and inward-rounded values and the 490 000 000 000 maximum, was recomputed and agrees. D1–D9 are applied consistently across the spec, ADR-0006, the contract and the fixtures.
+- **M0 is ready for final product-owner approval** of the two remaining items: limits L1–L10/L12–L15, and the occupancy definition (§13.2). For the occupancy decision, Agent 1 should add option C and the precision notes above before the PO decides.
+- **M1 entry**, in addition to plan §2: add the Q-37 fixtures, and resolve Q-38 and Q-39(a) in the plan. Q-40 – Q-42 can be handled during M1.

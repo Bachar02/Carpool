@@ -61,7 +61,7 @@ The currency table (`backend/data/iso4217.csv`) is read once by `main` at startu
 | `docs/data/` (M2) | **Agent 4** | Provider evaluations, source register, coverage |
 | `docs/reviews/` | **Agent 5** | Review findings, release readiness |
 | `backend/pyproject.toml`, `backend/uv.lock` | **Agent 3** | Backend deps (Agent 4 requests additions) |
-| `backend/src/carpool_eval/domain/` | **Agent 3** | `units.py`, `money.py`, `currency_table.py`, `consumption.py`, `sharing.py`, `estimate.py`, `presentation.py`, `explanations.py`, `errors.py` |
+| `backend/src/carpool_eval/domain/` | **Agent 3** | `numbers.py`, `units.py`, `money.py`, `currency_table.py`, `consumption.py`, `sharing.py`, `estimate.py`, `presentation.py`, `explanations.py`, `limits.py`, `validation.py`, `errors.py` |
 | `backend/src/carpool_eval/application/` | **Agent 3** | Use cases |
 | `backend/src/carpool_eval/api/` | **Agent 3** | Routes, request/response models, problem mapping |
 | `backend/src/carpool_eval/ports/` | **Agent 1** (interfaces) | Provider interfaces (M2) |

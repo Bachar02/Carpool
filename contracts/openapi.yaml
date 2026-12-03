@@ -589,7 +589,11 @@ components:
             upper_pct: { $ref: '#/components/schemas/IntegerString' }
         contribution_by_passenger_count:
           type: array
-          description: Presented contribution for passenger_count 1..8 under the request's sharing method (ascending).
+          description: |
+            Presented contribution for passenger_count 1..8 under the request's sharing method (ascending).
+            passenger_count EXCLUDES the driver; total occupants including the driver = passenger_count + 1,
+            and clients must label rows by total occupants (calculation-spec §8). The row range is pending the
+            occupancy decision in calculation-spec §13.2.
           minItems: 8
           maxItems: 8
           items:
@@ -773,7 +777,7 @@ components:
               minor_units: { type: integer, minimum: 0, maximum: 3 }
         consumption_units:
           type: array
-          description: Hard and typical bounds expressed in each input unit (informational, 2 dp).
+          description: Hard and typical bounds in each input unit, rounded inward and written with exactly 2 dp.
           items:
             type: object
             additionalProperties: false

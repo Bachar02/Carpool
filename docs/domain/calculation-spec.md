@@ -1,6 +1,6 @@
 # Calculation Specification — Methodology v1.0.0
 
-**Status:** M0 draft, revised after the Agent 5 review ([M0-quality-review.md](../reviews/M0-quality-review.md)); pending product-owner M0 approval. Open items are in §13.
+**Status:** M0, approved in principle by the product owner (2026-12-03). The product-owner decisions are recorded in §13.1. The numerical limits in §5.6 and the occupancy definition in §13.2 still **await product-owner approval**.
 **Owner:** Agent 3 (Backend/Domain) is accountable from M1. Agent 1 drafted it in M0. Changes that affect the contract need Agent 1. Changes to pricing semantics need the product owner. Agent 5 verifies independently.
 **Contract:** [contracts/openapi.yaml](../../contracts/openapi.yaml). **Fixtures:** [contracts/fixtures/evaluations/](../../contracts/fixtures/evaluations/), the normative examples (§15).
 
@@ -27,7 +27,7 @@ Explicitly **not** computed in v1:
 - Plug-in hybrid mixed-mode trips. A PHEV is evaluated in one mode only; this is a documented limitation.
 - Adjustments for load, air-conditioning, elevation, speed, traffic or weather.
 - Compressed gases (CNG, hydrogen). Their consumption is mass-based; deferred.
-- A ranking of "most influential factors" beyond the calculation breakdown and confidence factors (§13 item 7).
+- A ranking of "most influential factors" beyond the calculation breakdown and confidence factors. The product owner decided on 2026-12-03 that the breakdown plus confidence factors satisfy PRODUCT_BRIEF §8 for the MVP.
 
 ## 2. Domain concepts
 
@@ -149,7 +149,7 @@ The warning parameters give the typical range **in the user's input unit**: conv
 | `official_rating` | Official / manufacturer rating (e.g. WLTP, EPA) | −10 % / +20 % | `medium` |
 | `estimate` | User's rough estimate | −20 % / +20 % | `low` |
 
-`category_typical` is reserved for M2. The bands are **engineering defaults pending validation with real data** (§13). The official band is skewed upward because official test-cycle figures commonly understate real-world consumption; no single correction factor is applied.
+`category_typical` is reserved for M2. The band values were **approved by the product owner on 2026-12-03**. They are still not empirically validated and must be revisited when real trip data exists (risk R-03). The official band is skewed upward because official test-cycle figures commonly understate real-world consumption; no single correction factor is applied.
 
 ### 5.4 Validation phases and error precedence
 
@@ -179,7 +179,31 @@ Rules:
 - Excluded: precious metals (`XAU`, `XAG`, `XPD`, `XPT`), `XDR`, `XSU`, `XUA`, bond-market units (`XBA`–`XBD`), testing/no-currency (`XTS`, `XXX`), and fund codes (`BOV`, `CHE`, `CHW`, `CLF`, `COU`, `MXV`, `USN`, `UYI`, `UYW`). Real currencies such as `XAF`, `XOF`, `XPF` and `XCD` remain.
 - The table is loaded once at startup in the composition root and **injected** into the domain. The domain performs no I/O.
 
-### 5.6 Provenance
+### 5.6 Limits register (PROPOSED — awaiting product-owner approval)
+
+This is the single list of numerical limits used by validation. They are engineering proposals, not empirical facts. Values in non-canonical units are derived (§4), rounded inward and written with exactly 2 decimal places, as `GET /v1/reference` returns them (all `ReferenceData` consumption bounds use exactly 2 dp). "Hard" means HTTP 422 with the stated code at the stated pointer, and nothing is computed. "Soft" means the request is accepted with a warning and a confidence cap.
+
+| # | Limit | Exact value | Rule | Type | Rationale |
+|---|---|---|---|---|---|
+| L1 | Distance | 0 ≤ d ≤ 20 000 km (= 12 427.42 mi) | §5.1, `value_out_of_range` `/trip/distance/value` | Hard | Above any single road trip; catches unit and typing errors (e.g. metres entered as km). 0 is allowed (§12). |
+| L2 | Liquid consumption, hard | 0.5–100 L/100 km (km/L 1.00–200.00; mpg_us 2.36–470.42; mpg_imp 2.83–564.96) | §5.1, phase 3, `value_out_of_range` `/vehicle/consumption/value` | Hard | Guards against typos and unit confusion (e.g. mpg typed as L/100 km); wide enough for any road vehicle. |
+| L3 | Liquid consumption, typical | 2–25 L/100 km (km/L 4.00–50.00; mpg_us 9.41–117.60; mpg_imp 11.30–141.24) | §5.2, warning `consumption_outside_typical_range` | Soft: confidence capped at `low` | Covers ordinary cars and vans. Note: plug-in-hybrid *official* ratings can fall below 2 L/100 km and will trigger the warning, which is arguably correct because those figures rarely match a long trip. |
+| L4 | Electric consumption, hard | 1–200 kWh/100 km (Wh/km 10.00–2000.00; km/kWh 0.50–100.00; mi/kWh 0.32–62.13) | as L2 | Hard | Guards against typos and Wh/kWh confusion. |
+| L5 | Electric consumption, typical | 8–40 kWh/100 km (Wh/km 80.00–400.00; km/kWh 2.50–12.50; mi/kWh 1.56–7.76) | as L3 | Soft: confidence capped at `low` | Covers ordinary electric cars and vans. |
+| L6 | Energy price | 0 ≤ p ≤ 10 000 000 per unit, any currency | §5.1, `value_out_of_range` `/energy_price/amount` | Hard | Currency-neutral safety ceiling so outputs fit 12 integer digits; leaves room for high-nominal currencies. It is not a plausibility check: there is **no** per-currency price-plausibility warning in v1. |
+| L7 | Each additional expense | 0 ≤ a ≤ 1 000 000 000 | §5.1, `value_out_of_range` `/additional_expenses/{i}/amount` | Hard | Output-size safety ceiling. |
+| L8 | Number of expenses | ≤ 10 | §5.1, `too_many_items` `/additional_expenses` | Hard | Bounded request size; ample for toll, parking and ferry items. |
+| L9 | Advertised price | 0 ≤ a ≤ 1 000 000 000 | §5.1, `value_out_of_range` `/advertised_price/amount` | Hard | Output-size safety ceiling. |
+| L10 | Passengers | `passenger_count` 1–8, **excluding** the driver (≤ 9 occupants) | §5.1, `invalid_type` / `value_out_of_range` `/occupancy/passenger_count` | Hard | **Conflicts with the product-owner instruction "max 8 occupants including the driver"; see §13.2.** |
+| L11 | Price staleness | `age_days > 31` | §11.1, warning `energy_price_stale` | Soft: confidence capped at `medium` | **Approved by the product owner on 2026-12-03.** |
+| L12 | Future price date | `observed_on ≤ evaluation_date + 1 day` | §11.1, `date_in_future` `/energy_price/observed_on` | Hard | The one-day tolerance covers time zones ahead of UTC. |
+| L13 | Decimal syntax | ≤ 12 integer digits, ≤ 6 decimals, no sign or exponent | §3.5, `invalid_decimal` | Hard | Bounds parsing cost and output size. |
+| L14 | Money decimals | significant decimals ≤ currency minor units (advertised price, expenses) | §5.1, `too_many_decimal_places` | Hard | A price cannot be finer than the currency's smallest unit. |
+| L15 | Request body | ≤ 16 KiB | ADR-0004, HTTP 413 | Hard | The largest valid request is about 3 KiB. |
+
+Derived guarantee: at the maxima of L1, L4, L6, L7, L8 and L9, the largest output is 490 000 000 000 (trip-expenses high), which fits the 12-integer-digit output pattern (fixture E20).
+
+### 5.7 Provenance
 
 Each externally meaningful input (distance, consumption, energy price, each expense) carries `source: {kind, provider_id?, retrieved_at?}` with `kind ∈ {user_entered, provider}`. In v1 the server trusts the client's claim. This is acceptable only because results are neither stored nor shared (risk R-06). Provider freshness (`retrieved_at`) rules are defined with the M2 lookups; v1 does not use `retrieved_at` for confidence.
 
@@ -236,7 +260,7 @@ contribution_low  = trip_low  ÷ divisor
 contribution_high = trip_high ÷ divisor
 ```
 
-**Occupancy scenarios** (PRODUCT_BRIEF §15.3): `estimate.contribution_by_passenger_count` gives the presented contribution range for `passenger_count = 1…8` under the request's sharing method, so the client can show how occupancy changes the contribution without recomputing.
+**Occupancy scenarios** (PRODUCT_BRIEF §15.3, decision D7): `estimate.contribution_by_passenger_count` gives the presented contribution range for `passenger_count = 1…8` under the request's sharing method, so the client can show how occupancy changes the contribution without recomputing. In each row, `passenger_count` **excludes** the driver and the total number of occupants, **including the driver**, is `passenger_count + 1`. The UI must label rows by total occupants including the driver (e.g. "3 people incl. driver"). The row range depends on the open occupancy decision (§13.2 item 2).
 
 Each scenario is rounded independently (§9.2). Exact values and presented points never increase with more passengers, but a presented *bound* can: when the step changes between scenarios, e.g. JPY 600–1100 for 7 passengers vs 610–920 for 8 (review Q-32). The UI should lead with the point and the range rather than imply strict monotonicity of the bounds.
 
@@ -273,7 +297,7 @@ presented_high  = ceil(high ÷ step) × step
 - **Formatting:** `low`, `point`, `high` and `step` are written with exactly `d = max(0, −log10(step))` decimal places. Examples: step `"1"` gives `"36"`; step `"0.1"` gives `"5.0"`; step `"0.01"` gives `"0.00"`; step `"10"` gives `"560"`.
 - The step is one tenth of the leading power of ten of `high`. This is about two significant figures, but at decade edges the presented high can show three (e.g. `"10"` with step 1, `"100"`).
 - Guarantees: `presented_low ≤ presented_point ≤ presented_high`, and the presented range contains the exact range.
-- Known trade-off (Agent 5 Q-07, §13 item 2): the step is set by the size of `high`, so a range just above a power of ten is widened by up to ~10 %, and `presented_low` is not monotone in the estimate.
+- Known trade-off (Agent 5 Q-07, accepted as decision D3): the step is set by the size of `high`, so a range just above a power of ten is widened by up to ~10 %, and `presented_low` is not monotone in the estimate.
 
 ## 10. Comparison with the advertised price
 
@@ -297,9 +321,11 @@ The position is evaluated against the **presented** contribution range, inclusiv
 | `within_range` | `presented_low ≤ advertised ≤ presented_high` |
 | `above_range` | `advertised > presented_high` |
 
-`difference_from_point` = `advertised − contribution` (exact), formatted as detail money (§9.1). It is **detail-level**: the client may show it in the breakdown, but **must not** use it as the headline. The headline is the position plus the presented range.
+Comparing against the displayed range rather than the exact estimate is decision D3. The trade-off is that tolerance varies by up to ~10 % at decade edges (§9.2, risk R-13).
 
-The earlier draft field `advertised_total_all_passengers` has been **removed** (Agent 5 Q-09). Comparing it with trip expenses invited a misleading "profit" reading.
+`difference_from_point` = `advertised − contribution` (exact), formatted as detail money (§9.1). It is **detail-level** (decision D4): the client may show it in the breakdown, but **must not** use it as the headline. The headline is the position plus the presented range.
+
+The field `advertised_total_all_passengers` is **removed permanently** (decision D5; review Q-09). Comparing it with trip expenses invited a misleading "profit" reading. It must not be reintroduced without a new product-owner decision.
 
 ### 10.3 Language rules (binding on all clients)
 
@@ -330,7 +356,7 @@ Date rules:
 - `age_days = evaluation_date − observed_on`, in whole days.
 - **Stale** iff `age_days > 31` (E10 = 32 days stale; E11 = 31 days not stale).
 - **Future** iff `observed_on > evaluation_date + 1 day` → 422 (E12 accepted at +1, X14 rejected at +2). The one-day tolerance covers time zones ahead of UTC.
-- A missing `observed_on` adds the assumption `energy_price_date_unknown` and **no cap** (§13 item 5).
+- A missing `observed_on` adds the assumption `energy_price_date_unknown` and **no cap** (decision D6).
 
 Confidence describes how reliable the inputs are. It is not a statistical probability.
 
@@ -377,15 +403,36 @@ Adding a code is a contract minor-version change plus new frontend translations.
 | PHEV | The user picks one energy type; mixed mode unsupported | — |
 | Fuel also entered as an expense | Not detectable; prevented by UI guidance (§10.3). M2 must de-duplicate provider and user tolls. | — |
 
-## 13. Open items for product-owner decision
+## 13. Product-owner decisions
 
-1. **Constants:** uncertainty bands (§5.3), plausibility bounds (§5.2), passenger cap 8, stale threshold 31 days, monetary upper bounds (§5.1).
-2. **Comparison tolerance (Q-07):** keep "position against the presented range" (the label always matches the displayed numbers, but tolerance varies by up to ~10 % at decade edges), or compare against the exact range and display the rounded range (tolerance is uniform, but a label can disagree with the displayed bounds). *Recommendation: keep the presented-range comparison.*
-3. **Difference display (Q-08):** `difference_from_point` is detail-only (recommended), or remove it entirely.
-4. **Removed `advertised_total_all_passengers` (Q-09):** confirm the removal.
-5. **Unknown price date:** disclose only, with no confidence cap (recommended), or cap at `medium`.
-6. **Occupancy scenarios (Q-10):** confirm `contribution_by_passenger_count` (1–8) as the way to meet PRODUCT_BRIEF §15.3.
-7. **"Most influential factors" (PRODUCT_BRIEF §8):** v1 offers the energy/expenses breakdown and confidence factors. Confirm that this is sufficient for the MVP.
+### 13.1 Decided (product owner, 2026-12-03)
+
+| # | Decision | Where applied |
+|---|---|---|
+| D1 | Uncertainty bands: measured ±10 %, official rating −10 %/+20 %, rough estimate ±20 % | §5.3 |
+| D2 | Price staleness threshold: 31 days | §11.1, §5.6 L11 |
+| D3 | The comparison uses the **displayed, rounded** contribution range, not the exact estimate | §10.2 |
+| D4 | `difference_from_point` appears only in the detailed breakdown, never as the headline | §10.2 |
+| D5 | The "passengers together" field (`advertised_total_all_passengers`) is **removed permanently** | §10.2 |
+| D6 | A missing price date is disclosed (`energy_price_date_unknown`) and does **not** reduce confidence | §11.1 |
+| D7 | Keep the contribution-by-occupancy table, with occupants explicitly including the driver | §8 (see §13.2 for the open definition) |
+| D8 | The cost breakdown and confidence factors satisfy "most influential factors" for the MVP | §1 |
+| D9 | Exact-fraction arithmetic and all existing regression fixtures are preserved | §3, §15 |
+
+### 13.2 Awaiting product-owner approval
+
+1. **Numerical limits L1–L10, L12–L15** in §5.6 (L11 is approved).
+2. **Occupancy definition conflict.** The decision "maximum of 8 occupants, including the driver" (and "a table for 1–8 occupants") does not match the current model, where `passenger_count` excludes the driver and goes up to 8 (9 occupants). A one-occupant row (driver alone) has no one to share with. Fixture E20 uses 8 passengers. Options:
+   A one-occupant row (driver alone) is impossible under every option: there are no passengers, and under `equal_passengers_only` the divisor would be 0. The table therefore starts at **2 occupants**.
+   - **A.** Maximum 8 occupants including the driver, keeping the `passenger_count` field with a cap of 7.
+     - Contract changes: `passenger_count` max 8 → 7 (request and `inputs_used`); divisor max 9 → 8; table length and row max 8 → 7; `ReferenceData.passenger_count_max` → 7; L10.
+     - Fixtures: the 8th table row is removed from all 21 success fixtures (no existing value changes); E20 is recomputed with 7 passengers; a new 422 fixture rejects 8 passengers.
+   - **B.** Keep up to 8 passengers plus the driver (9 occupants, e.g. 9-seat vans). Add total-occupant labels only. All fixtures keep their values. This reverses part of the instruction "8 including the driver".
+   - **C.** *(raised by Agent 5)* Replace the input with **`occupant_count`** (total, including the driver, 2–8) and key the table rows by it. This matches the product owner's wording and the required UI labels exactly, and removes the off-by-one translation between "passengers" and "occupants".
+     - It is a breaking rename, which is cheapest now, before any code exists.
+     - Contract and fixture impact: the same as A, plus the field rename in all requests, responses and the explanation params.
+
+   **Recommendation: C**, if "8 including the driver" is confirmed. Until this is decided, the contract and fixtures keep the current model (`passenger_count` 1–8 excluding the driver).
 
 ## 14. Versioning
 

@@ -1,6 +1,6 @@
 # ADR-0006 — Cost-sharing, comparison and presentation semantics
 
-**Status:** Proposed. Product-owner decisions of 2026-12-03 are recorded below; the engineering decisions listed in calculation-spec §13 await product-owner decision.
+**Status:** Proposed. All pricing-semantics decisions below were made by the product owner on 2026-12-03. Acceptance awaits only the numerical limits (calculation-spec §5.6) and the occupancy definition (calculation-spec §13.2).
 
 ## Context
 
@@ -16,15 +16,21 @@ User-facing pricing semantics belong to the product owner (CLAUDE.md §10). The 
 6. **Distinct concepts:** energy cost, additional trip expenses, trip expenses and suggested contribution are separate fields. Vehicle operating cost is not computed and is always disclosed as excluded.
 7. **Neutral language:** positions are `below_range` / `within_range` / `above_range`. No client may present a higher advertised price as evidence of dishonest or unfair behaviour (calculation-spec §10.3).
 
-## Engineering decisions under this ADR (pending product-owner decision, calculation-spec §13)
+## Further decisions (product owner, 2026-12-03; calculation-spec §13.1)
 
-- Uncertainty bands by consumption basis: measured ±10 %, official rating −10 %/+20 %, estimate ±20 %.
-- Typical-consumption plausibility bounds, passenger cap of 8, stale-price threshold of 31 days, monetary upper bounds.
-- The comparison uses the **presented** (rounded) range, so the label always matches the displayed numbers (review Q-07 trade-off).
-- `difference_from_point` is **detail-only** and never the headline (review Q-08).
-- `advertised_total_all_passengers` was **removed** because it invited a "profit" reading (review Q-09).
-- `contribution_by_passenger_count` (1–8) shows how occupancy affects the contribution without client recomputation (PRODUCT_BRIEF §15.3, review Q-10).
-- A missing price date is disclosed (`energy_price_date_unknown`) without a confidence cap.
+8. **Uncertainty bands:** measured ±10 %, official rating −10 %/+20 %, rough estimate ±20 %.
+9. **Stale price:** more than 31 days old.
+10. **Comparison against the displayed, rounded range**, so the label always matches the numbers shown. The magnitude-dependent tolerance is accepted (review Q-07, risk R-13).
+11. **`difference_from_point` is detail-only**, never the headline.
+12. **`advertised_total_all_passengers` is removed permanently.**
+13. **A missing price date** is disclosed (`energy_price_date_unknown`) and does not reduce confidence.
+14. **A contribution-by-occupancy table** is kept, with occupants explicitly including the driver.
+15. **"Most influential factors"** is satisfied in the MVP by the cost breakdown plus confidence factors.
+
+## Pending product-owner approval
+
+- Numerical limits L1–L10 and L12–L15 (calculation-spec §5.6).
+- Occupancy definition: maximum 8 occupants including the driver vs 8 passengers plus the driver (calculation-spec §13.2).
 
 ## Consequences
 
