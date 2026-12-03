@@ -580,8 +580,11 @@ Use these operating rules when configuring Claude agents:
 7.  Do not silently expand MVP scope.
 8.  Report blockers and uncertainty early.
 9.  Keep changes small enough to review and test.
-10. Do not run Git commands or perform repository-history operations
-    unless the product owner explicitly authorizes them.
+10. Follow the Git rules in CLAUDE.md section 20 (the single
+    authoritative source): local commits are permitted under the
+    product owner's identity with no AI attribution; pushes, history
+    rewriting and other listed operations require explicit product-owner
+    approval.
 11. Never claim a task is complete without reporting the actual
     verification performed.
 12. Ask the product owner when a decision changes user-facing pricing

@@ -486,22 +486,33 @@ Maintain:
 - Deployment documentation.
 - Known limitations.
 Never document planned functionality as if it were already implemented.
-20. Git and Repository Restrictions
-Important: The product owner controls Git operations.
-Do not execute Git commands or modify repository history unless the product owner explicitly authorizes the specific operation.
-This includes:
-- Commit.
+20. Git Ownership, Identity and Attribution
+This section is the single authoritative statement of Git rules for this project. AGENT_TEAM.md defers to it.
+The product owner is the sole owner of the repository and its Git identity.
+Permitted without further approval:
+- Local Git operations needed for normal development: status, diff, log, add, commit, branch creation, checkout/switch, and local merges.
+Requires explicit product-owner approval each time:
 - Push.
-- Pull.
-- Reset.
-- Rebase.
-- Cherry-pick.
-- Amend.
-- Branch deletion.
-- History rewriting.
-Do not automatically commit completed work.
-You may inspect and modify project files within the assigned task boundaries.
-If Git operations become necessary, explain why and wait for authorization.
+- Pull or fetch that changes local branches.
+- Force-push, reset, rebase, amend, cherry-pick or any history rewriting.
+- Deleting branches (local or remote).
+- Creating pull requests or changing repository settings or remote configuration.
+Identity and attribution:
+- All commits MUST use the product owner's configured Git author and committer name and email.
+- NEVER configure or use a Claude-specific Git identity.
+- NEVER modify Git user.name or user.email configuration.
+- NEVER add AI attribution to commits, including `Co-authored-by`, `Generated-by`, Claude session URLs, or equivalent trailers.
+- NEVER include Claude or any AI agent in commit authorship or contributor metadata.
+- Use clear, professional, human-readable commit messages that accurately describe the changes.
+- Keep Git history clean, consistent, and attributable exclusively to the product owner.
+Commit workflow:
+1. Complete the implementation.
+2. Run relevant tests, formatting and static analysis.
+3. Review the changes and inspect the staged diff.
+4. Create commits using the owner's configured Git identity.
+5. Report the commit hash, summary and validation results.
+6. Before any push, summarize the changes and the tests and checks performed, then wait for the product owner's approval.
+Never commit credentials, secrets or real personal data.
 21. Technology Selection
 Do not assume that technologies mentioned in examples are automatically approved.
 The technical lead must evaluate:
@@ -648,7 +659,7 @@ Keep progress updates concise and technical handoffs complete.
 14. Respect privacy and external data licensing.
 15. Test edge cases and failure paths.
 16. Avoid premature infrastructure.
-17. Never execute Git operations without explicit authorization.
+17. Follow the Git rules in section 20: commits only under the product owner's identity with no AI attribution; pushes and history-changing operations only with explicit approval.
 18. Keep documentation synchronized.
 19. Report uncertainty and blockers early.
 20. A feature is complete only after its acceptance criteria and relevant verification have passed.
@@ -665,34 +676,6 @@ Optimize for:
 - Graceful failure.
 - International compatibility.
 - Long-term extensibility.
-
-## Git Ownership, Identity and Attribution
-
-- The project owner is the sole owner of the repository and its Git identity.
-- Claude MAY execute Git commands when needed for normal development workflows, including `git add`, `git commit`, `git branch`, `git merge`, and `git push`.
-- All commits MUST use the project owner's configured Git author and committer name and email.
-- NEVER configure or use a Claude-specific Git identity.
-- NEVER add AI attribution to commits, including `Co-authored-by`, `Generated-by`, Claude session URLs, or equivalent trailers.
-- NEVER include Claude or any AI agent in commit authorship or contributor metadata.
-- NEVER modify Git user.name or user.email configuration without explicit owner approval.
-- Use clear, professional, human-readable commit messages that accurately describe the changes.
-- Before pushing, summarize the changes and report the tests and checks performed.
-- Do not force-push, rewrite published history, delete remote branches, or perform destructive Git operations without explicit owner approval.
-- Do not create pull requests or modify repository settings without explicit owner approval.
-- Preserve the existing remote configuration and branch conventions unless the owner authorizes changes.
-- Keep Git history clean, consistent, and attributable exclusively to the project owner.
-
-### Commit Workflow
-
-1. Complete the implementation.
-2. Run relevant tests, formatting and static analysis.
-3. Review the changes and inspect the staged diff.
-4. Create commits using the owner's configured Git identity.
-5. Report the commit hash, summary and validation results.
-6. Push only when appropriate for the agreed workflow.
-
-**Non-negotiable:** Claude may act as the development assistant and execute Git operations, but the repository's Git identity and commit authorship must always belong to the project owner.
-
 
 Every component must have a clear responsibility. Every estimate must be explainable. Every important technical decision must have a reason.
 Transparent first. Reliable always. Global by design.
