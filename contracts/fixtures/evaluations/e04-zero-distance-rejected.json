@@ -1,0 +1,66 @@
+{
+  "id": "E4",
+  "title": "Zero distance is invalid (product-owner decision D10)",
+  "spec_ref": "docs/domain/calculation-spec.md section 5.4",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "0",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "gasoline",
+      "consumption": {
+        "value": "6",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "estimate"
+    },
+    "energy_price": {
+      "amount": "1.50",
+      "currency": "EUR",
+      "per_unit": "l",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [
+      {
+        "kind": "parking",
+        "amount": "5.00",
+        "currency": "EUR",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    ],
+    "occupancy": {
+      "occupant_count": 2,
+      "cost_sharing_method": "equal_including_driver"
+    },
+    "advertised_price": {
+      "amount": "3.00",
+      "currency": "EUR"
+    }
+  },
+  "expected_status": 422,
+  "expected": {
+    "status": 422,
+    "code": "validation_failed",
+    "errors": [
+      {
+        "pointer": "/trip/distance/value",
+        "code": "value_out_of_range"
+      }
+    ]
+  }
+}

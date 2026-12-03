@@ -1,0 +1,215 @@
+{
+  "id": "R01",
+  "title": "GET /v1/reference expected body",
+  "spec_ref": "docs/domain/calculation-spec.md section 5.6",
+  "synthetic": false,
+  "method": "GET",
+  "path": "/v1/reference",
+  "expected_status": 200,
+  "expected": {
+    "contract_version": "1.0.0",
+    "methodology_version": "1.0.0",
+    "energy_types": [
+      {
+        "energy_type": "gasoline",
+        "consumption_units": [
+          "l_per_100km",
+          "km_per_l",
+          "mpg_us",
+          "mpg_imp"
+        ],
+        "price_units": [
+          "l",
+          "gal_us",
+          "gal_imp"
+        ]
+      },
+      {
+        "energy_type": "diesel",
+        "consumption_units": [
+          "l_per_100km",
+          "km_per_l",
+          "mpg_us",
+          "mpg_imp"
+        ],
+        "price_units": [
+          "l",
+          "gal_us",
+          "gal_imp"
+        ]
+      },
+      {
+        "energy_type": "lpg",
+        "consumption_units": [
+          "l_per_100km",
+          "km_per_l",
+          "mpg_us",
+          "mpg_imp"
+        ],
+        "price_units": [
+          "l",
+          "gal_us",
+          "gal_imp"
+        ]
+      },
+      {
+        "energy_type": "electricity",
+        "consumption_units": [
+          "kwh_per_100km",
+          "wh_per_km",
+          "km_per_kwh",
+          "mi_per_kwh"
+        ],
+        "price_units": [
+          "kwh"
+        ]
+      }
+    ],
+    "currencies": "<<subset: see expected_currencies_subset and excluded_currencies>>",
+    "consumption_units": [
+      {
+        "unit": "l_per_100km",
+        "hard_min": "0.50",
+        "hard_max": "100.00",
+        "typical_min": "2.00",
+        "typical_max": "25.00"
+      },
+      {
+        "unit": "km_per_l",
+        "hard_min": "1.00",
+        "hard_max": "200.00",
+        "typical_min": "4.00",
+        "typical_max": "50.00"
+      },
+      {
+        "unit": "mpg_us",
+        "hard_min": "2.36",
+        "hard_max": "470.42",
+        "typical_min": "9.41",
+        "typical_max": "117.60"
+      },
+      {
+        "unit": "mpg_imp",
+        "hard_min": "2.83",
+        "hard_max": "564.96",
+        "typical_min": "11.30",
+        "typical_max": "141.24"
+      },
+      {
+        "unit": "kwh_per_100km",
+        "hard_min": "1.00",
+        "hard_max": "200.00",
+        "typical_min": "8.00",
+        "typical_max": "40.00"
+      },
+      {
+        "unit": "wh_per_km",
+        "hard_min": "10.00",
+        "hard_max": "2000.00",
+        "typical_min": "80.00",
+        "typical_max": "400.00"
+      },
+      {
+        "unit": "km_per_kwh",
+        "hard_min": "0.50",
+        "hard_max": "100.00",
+        "typical_min": "2.50",
+        "typical_max": "12.50"
+      },
+      {
+        "unit": "mi_per_kwh",
+        "hard_min": "0.32",
+        "hard_max": "62.13",
+        "typical_min": "1.56",
+        "typical_max": "7.76"
+      }
+    ],
+    "consumption_bases": [
+      {
+        "basis": "measured",
+        "lower_pct": "10",
+        "upper_pct": "10",
+        "base_confidence": "high"
+      },
+      {
+        "basis": "official_rating",
+        "lower_pct": "10",
+        "upper_pct": "20",
+        "base_confidence": "medium"
+      },
+      {
+        "basis": "estimate",
+        "lower_pct": "20",
+        "upper_pct": "20",
+        "base_confidence": "low"
+      }
+    ],
+    "bounds": {
+      "max_distance_km": "20000",
+      "occupant_count_min": 2,
+      "occupant_count_max": 8,
+      "max_additional_expenses": 10,
+      "max_energy_price": "10000000",
+      "max_expense_amount": "1000000000",
+      "max_advertised_price": "1000000000"
+    },
+    "stale_price_threshold_days": 31,
+    "defaults": {
+      "cost_sharing_method": "equal_including_driver"
+    }
+  },
+  "expected_currencies_subset": [
+    {
+      "code": "EUR",
+      "minor_units": 2
+    },
+    {
+      "code": "GBP",
+      "minor_units": 2
+    },
+    {
+      "code": "JPY",
+      "minor_units": 0
+    },
+    {
+      "code": "KWD",
+      "minor_units": 3
+    },
+    {
+      "code": "USD",
+      "minor_units": 2
+    },
+    {
+      "code": "XAF",
+      "minor_units": 0
+    },
+    {
+      "code": "XOF",
+      "minor_units": 0
+    }
+  ],
+  "excluded_currencies": [
+    "XAU",
+    "XAG",
+    "XPD",
+    "XPT",
+    "XDR",
+    "XSU",
+    "XUA",
+    "XBA",
+    "XBB",
+    "XBC",
+    "XBD",
+    "XTS",
+    "XXX",
+    "BOV",
+    "CHE",
+    "CHW",
+    "CLF",
+    "COU",
+    "MXV",
+    "USN",
+    "UYI",
+    "UYW"
+  ]
+}

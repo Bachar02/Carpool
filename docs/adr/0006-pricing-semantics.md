@@ -1,6 +1,6 @@
 # ADR-0006 — Cost-sharing, comparison and presentation semantics
 
-**Status:** Proposed. All pricing-semantics decisions below were made by the product owner on 2026-12-03. Acceptance awaits only the numerical limits (calculation-spec §5.6) and the occupancy definition (calculation-spec §13.2).
+**Status:** Accepted (M0 closure, 2026-12-03). All decisions below were made by the product owner on 2026-12-03.
 
 ## Context
 
@@ -27,10 +27,9 @@ User-facing pricing semantics belong to the product owner (CLAUDE.md §10). The 
 14. **A contribution-by-occupancy table** is kept, with occupants explicitly including the driver.
 15. **"Most influential factors"** is satisfied in the MVP by the cost breakdown plus confidence factors.
 
-## Pending product-owner approval
-
-- Numerical limits L1–L10 and L12–L15 (calculation-spec §5.6).
-- Occupancy definition: maximum 8 occupants including the driver vs 8 passengers plus the driver (calculation-spec §13.2).
+16. **Numerical limits** L1–L15 are approved (calculation-spec §5.6). **Zero-distance trips are rejected** as invalid input (spec D10).
+17. **Low official ratings:** a liquid official rating below 2 L/100 km (typical of plug-in hybrids) gets an explanatory warning, `official_rating_below_typical_range`, and does **not** by itself lower confidence to `low` (spec D11).
+18. **Occupancy (option C):** the request field is `occupant_count`, 2–8, **including the driver**. `equal_including_driver` divides by `occupant_count`; `equal_passengers_only` divides by `occupant_count − 1`. The contribution table has one row for each of 2–8 occupants (spec D12).
 
 ## Consequences
 

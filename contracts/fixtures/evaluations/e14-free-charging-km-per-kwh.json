@@ -44,7 +44,7 @@
       }
     ],
     "occupancy": {
-      "passenger_count": 1,
+      "occupant_count": 2,
       "cost_sharing_method": "equal_including_driver"
     },
     "advertised_price": {
@@ -94,7 +94,7 @@
         }
       ],
       "occupancy": {
-        "passenger_count": 1,
+        "occupant_count": 2,
         "cost_sharing_method": "equal_including_driver",
         "cost_sharing_divisor": 2
       },
@@ -253,9 +253,9 @@
         "lower_pct": "10",
         "upper_pct": "10"
       },
-      "contribution_by_passenger_count": [
+      "contribution_by_occupant_count": [
         {
-          "passenger_count": 1,
+          "occupant_count": 2,
           "cost_sharing_divisor": 2,
           "suggested_contribution": {
             "low": "2.0",
@@ -266,7 +266,7 @@
           }
         },
         {
-          "passenger_count": 2,
+          "occupant_count": 3,
           "cost_sharing_divisor": 3,
           "suggested_contribution": {
             "low": "1.3",
@@ -277,7 +277,7 @@
           }
         },
         {
-          "passenger_count": 3,
+          "occupant_count": 4,
           "cost_sharing_divisor": 4,
           "suggested_contribution": {
             "low": "1.0",
@@ -288,7 +288,7 @@
           }
         },
         {
-          "passenger_count": 4,
+          "occupant_count": 5,
           "cost_sharing_divisor": 5,
           "suggested_contribution": {
             "low": "0.80",
@@ -299,7 +299,7 @@
           }
         },
         {
-          "passenger_count": 5,
+          "occupant_count": 6,
           "cost_sharing_divisor": 6,
           "suggested_contribution": {
             "low": "0.66",
@@ -310,7 +310,7 @@
           }
         },
         {
-          "passenger_count": 6,
+          "occupant_count": 7,
           "cost_sharing_divisor": 7,
           "suggested_contribution": {
             "low": "0.57",
@@ -321,23 +321,12 @@
           }
         },
         {
-          "passenger_count": 7,
+          "occupant_count": 8,
           "cost_sharing_divisor": 8,
           "suggested_contribution": {
             "low": "0.50",
             "point": "0.50",
             "high": "0.50",
-            "step": "0.01",
-            "currency": "EUR"
-          }
-        },
-        {
-          "passenger_count": 8,
-          "cost_sharing_divisor": 9,
-          "suggested_contribution": {
-            "low": "0.44",
-            "point": "0.44",
-            "high": "0.45",
             "step": "0.01",
             "currency": "EUR"
           }

@@ -1,6 +1,6 @@
 {
   "id": "E20",
-  "title": "All inputs at their maximum valid values: outputs stay within the contract pattern",
+  "title": "All inputs at their maximum valid values (8 occupants): outputs stay within the contract pattern",
   "spec_ref": "docs/domain/calculation-spec.md section 15",
   "synthetic": true,
   "evaluated_at": "2026-12-03T12:00:00Z",
@@ -116,7 +116,7 @@
       }
     ],
     "occupancy": {
-      "passenger_count": 8,
+      "occupant_count": 8,
       "cost_sharing_method": "equal_passengers_only"
     },
     "advertised_price": {
@@ -238,9 +238,9 @@
         }
       ],
       "occupancy": {
-        "passenger_count": 8,
+        "occupant_count": 8,
         "cost_sharing_method": "equal_passengers_only",
-        "cost_sharing_divisor": 8
+        "cost_sharing_divisor": 7
       },
       "advertised_price": {
         "amount": "1000000000",
@@ -282,7 +282,7 @@
         "currency": "EUR"
       },
       "suggested_contribution_per_passenger": {
-        "amount": "51250000000.00",
+        "amount": "58571428571.43",
         "currency": "EUR"
       },
       "steps": [
@@ -354,8 +354,8 @@
           "formula_id": "contribution_per_passenger",
           "params": {
             "trip_expenses": "410000000000.00",
-            "divisor": "8",
-            "contribution": "51250000000.00",
+            "divisor": "7",
+            "contribution": "58571428571.43",
             "currency": "EUR"
           }
         },
@@ -385,9 +385,9 @@
         "currency": "EUR"
       },
       "suggested_contribution": {
-        "low": "41000000000",
-        "point": "51000000000",
-        "high": "62000000000",
+        "low": "47000000000",
+        "point": "59000000000",
+        "high": "70000000000",
         "step": "1000000000",
         "currency": "EUR"
       },
@@ -397,9 +397,9 @@
         "lower_pct": "20",
         "upper_pct": "20"
       },
-      "contribution_by_passenger_count": [
+      "contribution_by_occupant_count": [
         {
-          "passenger_count": 1,
+          "occupant_count": 2,
           "cost_sharing_divisor": 1,
           "suggested_contribution": {
             "low": "330000000000",
@@ -410,7 +410,7 @@
           }
         },
         {
-          "passenger_count": 2,
+          "occupant_count": 3,
           "cost_sharing_divisor": 2,
           "suggested_contribution": {
             "low": "160000000000",
@@ -421,7 +421,7 @@
           }
         },
         {
-          "passenger_count": 3,
+          "occupant_count": 4,
           "cost_sharing_divisor": 3,
           "suggested_contribution": {
             "low": "110000000000",
@@ -432,7 +432,7 @@
           }
         },
         {
-          "passenger_count": 4,
+          "occupant_count": 5,
           "cost_sharing_divisor": 4,
           "suggested_contribution": {
             "low": "80000000000",
@@ -443,7 +443,7 @@
           }
         },
         {
-          "passenger_count": 5,
+          "occupant_count": 6,
           "cost_sharing_divisor": 5,
           "suggested_contribution": {
             "low": "66000000000",
@@ -454,7 +454,7 @@
           }
         },
         {
-          "passenger_count": 6,
+          "occupant_count": 7,
           "cost_sharing_divisor": 6,
           "suggested_contribution": {
             "low": "55000000000",
@@ -465,23 +465,12 @@
           }
         },
         {
-          "passenger_count": 7,
+          "occupant_count": 8,
           "cost_sharing_divisor": 7,
           "suggested_contribution": {
             "low": "47000000000",
             "point": "59000000000",
             "high": "70000000000",
-            "step": "1000000000",
-            "currency": "EUR"
-          }
-        },
-        {
-          "passenger_count": 8,
-          "cost_sharing_divisor": 8,
-          "suggested_contribution": {
-            "low": "41000000000",
-            "point": "51000000000",
-            "high": "62000000000",
             "step": "1000000000",
             "currency": "EUR"
           }
@@ -496,7 +485,7 @@
       },
       "position": "below_range",
       "difference_from_point": {
-        "amount": "-50250000000.00",
+        "amount": "-57571428571.43",
         "currency": "EUR"
       }
     },
@@ -512,7 +501,7 @@
         "code": "cost_sharing_method",
         "params": {
           "method": "equal_passengers_only",
-          "divisor": "8"
+          "divisor": "7"
         }
       },
       {

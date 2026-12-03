@@ -4,7 +4,7 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 
 ## Status
 
-**Milestone M0 (architecture, specifications, contracts):** approved in principle; numerical limits and the occupancy definition await product-owner approval. No application code exists yet. Nothing described in the documents below is implemented.
+**Milestone M0 (architecture, specifications, contracts):** closed on 2026-12-03 (see [docs/reviews/M0-review-resolution.md](docs/reviews/M0-review-resolution.md)). **M1 (core domain and calculator)** is authorized and starting. No application code exists yet. Nothing described in the documents below is implemented.
 
 ## Documents
 

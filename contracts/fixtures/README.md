@@ -16,8 +16,9 @@ Consumers:
 
 | Prefix | Meaning |
 |---|---|
-| `e01`–`e22` (except `e06`) | HTTP 200. `expected` is the **complete response body**. |
-| `e06`, `x01`–`x16` | HTTP 422 validation cases, one or more per error code and precedence rule (calculation-spec §5.4) |
+| `e01`–`e31` (except `e04`, `e06`) | HTTP 200. `expected` is the **complete response body**. |
+| `e04`, `e06`, `x01`–`x23` | HTTP 422 validation cases, one or more per error code and precedence rule (calculation-spec §5.4). `e04` (zero distance) became a 422 with decision D10; its ID is kept so the E-series stays stable. |
+| `r01` | Expected `GET /v1/reference` body (see below). |
 
 ## Format
 
@@ -29,4 +30,8 @@ Consumers:
 | `expected_status` | HTTP status |
 | `expected` | 200: the response body, compared with **exact JSON equality** (strings including trailing zeros; arrays in order). 422: `status` and `code` must match exactly, and `errors` must equal the expected set of `{pointer, code}` pairs (order not significant). `type`, `title`, `detail` and `params` are not asserted. |
 
-Note: `x02` contains a trailing newline inside a JSON string (`"350\n"`) on purpose.
+Additional notes:
+
+- `e26` omits `additional_expenses` from the request; the response echoes it as `[]`.
+- `r01` has no `request`. `expected` is the full `ReferenceData` body except `currencies`, which holds a placeholder string because the list depends on the injected ISO 4217 table (owned by Agent 4). Tests assert that every entry of `expected_currencies_subset` is present with the stated minor units and that no code in `excluded_currencies` appears. All other fields are compared with exact JSON equality.
+- `x02` contains a trailing newline inside a JSON string (`"350\n"`) on purpose.

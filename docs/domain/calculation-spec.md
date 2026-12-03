@@ -1,6 +1,6 @@
 # Calculation Specification — Methodology v1.0.0
 
-**Status:** M0, approved in principle by the product owner (2026-12-03). The product-owner decisions are recorded in §13.1. The numerical limits in §5.6 and the occupancy definition in §13.2 still **await product-owner approval**.
+**Status:** M0 final. Approved by the product owner on 2026-12-03, including the numerical limits (§5.6) and the occupancy definition (§7, decision D12). All product-owner decisions are recorded in §13.
 **Owner:** Agent 3 (Backend/Domain) is accountable from M1. Agent 1 drafted it in M0. Changes that affect the contract need Agent 1. Changes to pricing semantics need the product owner. Agent 5 verifies independently.
 **Contract:** [contracts/openapi.yaml](../../contracts/openapi.yaml). **Fixtures:** [contracts/fixtures/evaluations/](../../contracts/fixtures/evaluations/), the normative examples (§15).
 
@@ -16,7 +16,7 @@ In scope:
 - Energy cost = distance × consumption × unit price.
 - Optional user-supplied additional trip expenses: toll, parking, ferry, other.
 - Equal cost sharing, with two explicit methods (§7).
-- A consumption-uncertainty range, presentation rounding, and contributions for 1–8 passengers (§8, §9).
+- A consumption-uncertainty range, presentation rounding, and contributions for 2–8 occupants including the driver (§8, §9).
 - Comparison of an optional advertised per-passenger price with the suggested contribution (§10).
 - A confidence level, assumptions, limitations and warnings, all as typed codes (§11).
 
@@ -115,14 +115,14 @@ The server validates everything at the API boundary in **strict mode**: no type 
 | Input | Rule | Error code |
 |---|---|---|
 | any decimal string | full match of §3.5 | `invalid_decimal` |
-| `trip.distance.value` | `0 ≤ km ≤ 20 000` after conversion | `value_out_of_range` |
+| `trip.distance.value` | `0 < km ≤ 20 000` after conversion (zero is rejected, decision D10) | `value_out_of_range` |
 | `vehicle.consumption.value` | `> 0`; after conversion, liquid `0.5–100` L/100 km, electric `1–200` kWh/100 km | `value_out_of_range` |
 | `energy_price.amount` | `0 ≤ p ≤ 10 000 000` (≤ 6 dp via pattern) | `value_out_of_range` |
 | `energy_price.observed_on` | optional date; `≤ evaluation_date + 1 day` (§11.1) | `date_in_future` |
 | `additional_expenses` | ≤ 10 items | `too_many_items` |
 | `additional_expenses[i].amount` | `0 ≤ a ≤ 1 000 000 000`; significant decimal places ≤ currency minor units | `value_out_of_range` / `too_many_decimal_places` |
 | `advertised_price.amount` | `0 ≤ a ≤ 1 000 000 000`; significant decimal places ≤ currency minor units | `value_out_of_range` / `too_many_decimal_places` |
-| `occupancy.passenger_count` | JSON integer, `1–8` | `invalid_type` / `value_out_of_range` |
+| `occupancy.occupant_count` | JSON integer, `2–8`, **including the driver** | `invalid_type` / `value_out_of_range` |
 | any currency | in the supported table (§5.5) | `unknown_currency` |
 | enums | known value (`category_typical` rejected in v1) | `unsupported_value` |
 | required fields | present | `required` |
@@ -132,14 +132,21 @@ The server validates everything at the API boundary in **strict mode**: no type 
 
 Upper bounds are chosen so that every output fits the 12-integer-digit output pattern (fixture E20, maximum inputs).
 
-### 5.2 Soft plausibility (accepted, with warning and confidence cap)
+### 5.2 Soft plausibility (accepted, with a warning)
 
 | Energy | Typical range (canonical) | Warning |
 |---|---|---|
 | Liquid | 2–25 L/100 km (inclusive) | `consumption_outside_typical_range` |
 | Electric | 8–40 kWh/100 km (inclusive) | `consumption_outside_typical_range` |
 
-The warning parameters give the typical range **in the user's input unit**: converted with the §4.2 inverses, ordered min < max, and rounded **inward** to 2 dp (min rounded up, max rounded down). The client never converts units, and a flagged value can never appear inside the displayed range. The same inward rounding applies to all bounds that `GET /v1/reference` expresses in input units, so a displayed bound is always accepted by the server. These bounds are engineering defaults of methodology v1, not empirical facts.
+Rules, applied in this order:
+
+1. **Official rating below the liquid typical minimum (decision D11).** If the energy type is liquid, `consumption_basis` is `official_rating`, and the canonical consumption is **< 2 L/100 km**, the result carries the warning `official_rating_below_typical_range` *instead of* `consumption_outside_typical_range`. It adds **no confidence factor and no cap**; confidence stays at the `official_rating` base (`medium`). Such ratings are typical of plug-in hybrids, whose test-cycle figures assume a charged battery and rarely hold on a long trip. The warning explains this; the client copy must not imply the driver is at fault.
+2. **Otherwise**, a canonical value outside the typical range gives `consumption_outside_typical_range` and caps confidence at `low`.
+
+Scope note (Agent 1; listed for product-owner confirmation in §13.2, non-blocking): methodology v1 has no powertrain field, so rule 1 cannot tell a plug-in hybrid from any other liquid vehicle. It applies to **every** liquid vehicle with an official rating below 2 L/100 km. Values above 25 L/100 km, and every measured or estimated value outside the range, follow rule 2.
+
+The warning parameters (both warnings) give the typical range **in the user's input unit**: converted with the §4.2 inverses, ordered min < max, and rounded **inward** to 2 dp (min rounded up, max rounded down). The client never converts units, and a flagged value can never appear inside the displayed range. The same inward rounding applies to all bounds that `GET /v1/reference` expresses in input units, so a displayed bound is always accepted by the server. These bounds are engineering defaults of methodology v1, not empirical facts.
 
 ### 5.3 Consumption basis (required)
 
@@ -160,7 +167,7 @@ The warning parameters give the typical range **in the user's input unit**: conv
 Additional precedence rules (review Q-29):
 
 - A check that depends on another field is **skipped** if that field has an error. `too_many_decimal_places` needs a valid currency; the distance range needs a valid unit; the phase-3 checks need everything else valid.
-- `passenger_count`: the type check is phase 1 (`invalid_type`); the 1–8 range is phase 2 (`value_out_of_range`).
+- `occupant_count`: the type check is phase 1 (`invalid_type`); the 2–8 range is phase 2 (`value_out_of_range`).
 - An impossible calendar date (e.g. `2026-02-30`) or a malformed date is `invalid_type`.
 - `null` is never accepted. To leave out an optional field, omit it. `null` gives `invalid_type`.
 - `provider_id` or `retrieved_at` on a `user_entered` source gives `unknown_field` at that property's pointer.
@@ -179,23 +186,23 @@ Rules:
 - Excluded: precious metals (`XAU`, `XAG`, `XPD`, `XPT`), `XDR`, `XSU`, `XUA`, bond-market units (`XBA`–`XBD`), testing/no-currency (`XTS`, `XXX`), and fund codes (`BOV`, `CHE`, `CHW`, `CLF`, `COU`, `MXV`, `USN`, `UYI`, `UYW`). Real currencies such as `XAF`, `XOF`, `XPF` and `XCD` remain.
 - The table is loaded once at startup in the composition root and **injected** into the domain. The domain performs no I/O.
 
-### 5.6 Limits register (PROPOSED — awaiting product-owner approval)
+### 5.6 Limits register (approved by the product owner, 2026-12-03)
 
-This is the single list of numerical limits used by validation. They are engineering proposals, not empirical facts. Values in non-canonical units are derived (§4), rounded inward and written with exactly 2 decimal places, as `GET /v1/reference` returns them (all `ReferenceData` consumption bounds use exactly 2 dp). "Hard" means HTTP 422 with the stated code at the stated pointer, and nothing is computed. "Soft" means the request is accepted with a warning and a confidence cap.
+This is the single list of numerical limits used by validation. The product owner approved L1–L15 on 2026-12-03, with the refinements recorded as D10 and D11. They are engineering defaults, not empirical facts. Values in non-canonical units are derived (§4), rounded inward and written with exactly 2 decimal places, as `GET /v1/reference` returns them (all `ReferenceData` consumption bounds use exactly 2 dp). "Hard" means HTTP 422 with the stated code at the stated pointer, and nothing is computed. "Soft" means the request is accepted with a warning and a confidence cap.
 
 | # | Limit | Exact value | Rule | Type | Rationale |
 |---|---|---|---|---|---|
-| L1 | Distance | 0 ≤ d ≤ 20 000 km (= 12 427.42 mi) | §5.1, `value_out_of_range` `/trip/distance/value` | Hard | Above any single road trip; catches unit and typing errors (e.g. metres entered as km). 0 is allowed (§12). |
+| L1 | Distance | 0 < d ≤ 20 000 km (= 12 427.42 mi) | §5.1, `value_out_of_range` `/trip/distance/value` | Hard | Above any single road trip; catches unit and typing errors (e.g. metres entered as km). Zero is rejected (decision D10; fixture E4). |
 | L2 | Liquid consumption, hard | 0.5–100 L/100 km (km/L 1.00–200.00; mpg_us 2.36–470.42; mpg_imp 2.83–564.96) | §5.1, phase 3, `value_out_of_range` `/vehicle/consumption/value` | Hard | Guards against typos and unit confusion (e.g. mpg typed as L/100 km); wide enough for any road vehicle. |
-| L3 | Liquid consumption, typical | 2–25 L/100 km (km/L 4.00–50.00; mpg_us 9.41–117.60; mpg_imp 11.30–141.24) | §5.2, warning `consumption_outside_typical_range` | Soft: confidence capped at `low` | Covers ordinary cars and vans. Note: plug-in-hybrid *official* ratings can fall below 2 L/100 km and will trigger the warning, which is arguably correct because those figures rarely match a long trip. |
+| L3 | Liquid consumption, typical | 2–25 L/100 km (km/L 4.00–50.00; mpg_us 9.41–117.60; mpg_imp 11.30–141.24) | §5.2, warning `consumption_outside_typical_range` | Soft: confidence capped at `low`, except official ratings below 2 L/100 km (warning `official_rating_below_typical_range`, no cap; decision D11, §5.2) | Covers ordinary cars and vans. |
 | L4 | Electric consumption, hard | 1–200 kWh/100 km (Wh/km 10.00–2000.00; km/kWh 0.50–100.00; mi/kWh 0.32–62.13) | as L2 | Hard | Guards against typos and Wh/kWh confusion. |
 | L5 | Electric consumption, typical | 8–40 kWh/100 km (Wh/km 80.00–400.00; km/kWh 2.50–12.50; mi/kWh 1.56–7.76) | as L3 | Soft: confidence capped at `low` | Covers ordinary electric cars and vans. |
 | L6 | Energy price | 0 ≤ p ≤ 10 000 000 per unit, any currency | §5.1, `value_out_of_range` `/energy_price/amount` | Hard | Currency-neutral safety ceiling so outputs fit 12 integer digits; leaves room for high-nominal currencies. It is not a plausibility check: there is **no** per-currency price-plausibility warning in v1. |
 | L7 | Each additional expense | 0 ≤ a ≤ 1 000 000 000 | §5.1, `value_out_of_range` `/additional_expenses/{i}/amount` | Hard | Output-size safety ceiling. |
 | L8 | Number of expenses | ≤ 10 | §5.1, `too_many_items` `/additional_expenses` | Hard | Bounded request size; ample for toll, parking and ferry items. |
 | L9 | Advertised price | 0 ≤ a ≤ 1 000 000 000 | §5.1, `value_out_of_range` `/advertised_price/amount` | Hard | Output-size safety ceiling. |
-| L10 | Passengers | `passenger_count` 1–8, **excluding** the driver (≤ 9 occupants) | §5.1, `invalid_type` / `value_out_of_range` `/occupancy/passenger_count` | Hard | **Conflicts with the product-owner instruction "max 8 occupants including the driver"; see §13.2.** |
-| L11 | Price staleness | `age_days > 31` | §11.1, warning `energy_price_stale` | Soft: confidence capped at `medium` | **Approved by the product owner on 2026-12-03.** |
+| L10 | Occupants | `occupant_count` 2–8, **including** the driver | §5.1, `invalid_type` / `value_out_of_range` `/occupancy/occupant_count` | Hard | Product-owner decision D12 (option C). A driver alone has no one to share with. |
+| L11 | Price staleness | `age_days > 31` | §11.1, warning `energy_price_stale` | Soft: confidence capped at `medium` | Decision D2. |
 | L12 | Future price date | `observed_on ≤ evaluation_date + 1 day` | §11.1, `date_in_future` `/energy_price/observed_on` | Hard | The one-day tolerance covers time zones ahead of UTC. |
 | L13 | Decimal syntax | ≤ 12 integer digits, ≤ 6 decimals, no sign or exponent | §3.5, `invalid_decimal` | Hard | Bounds parsing cost and output size. |
 | L14 | Money decimals | significant decimals ≤ currency minor units (advertised price, expenses) | §5.1, `too_many_decimal_places` | Hard | A price cannot be finer than the currency's smallest unit. |
@@ -232,7 +239,7 @@ Required invariants (exact):
 - `contribution × divisor = trip_expenses`.
 - All values `≥ 0`.
 - `energy_cost` is linear in distance, consumption and unit price.
-- `contribution` is non-increasing in `passenger_count`.
+- `contribution` is non-increasing in `occupant_count`.
 
 ## 7. Cost-sharing methods
 
@@ -240,10 +247,10 @@ The method is a **required request field**. The API never defaults it; the front
 
 | `cost_sharing_method` | Divisor | Status |
 |---|---|---|
-| `equal_including_driver` | `passenger_count + 1` | **Default (product owner, 2026-12-03)** |
-| `equal_passengers_only` | `passenger_count` | Selectable alternative |
+| `equal_including_driver` | `occupant_count` | **Default (product owner, 2026-12-03)** |
+| `equal_passengers_only` | `occupant_count − 1` | Selectable alternative |
 
-- `passenger_count` excludes the driver.
+- `occupant_count` is the total number of people in the vehicle, **including the driver** (2–8, decision D12). The number of passengers is `occupant_count − 1`, so the divisor is always ≥ 1.
 - All trip expenses (energy and additional) are shared by the same method. This is a disclosed assumption.
 - The suggested contribution is a share of **trip expenses only**. It is never described as fair, legal or maximum.
 
@@ -260,9 +267,9 @@ contribution_low  = trip_low  ÷ divisor
 contribution_high = trip_high ÷ divisor
 ```
 
-**Occupancy scenarios** (PRODUCT_BRIEF §15.3, decision D7): `estimate.contribution_by_passenger_count` gives the presented contribution range for `passenger_count = 1…8` under the request's sharing method, so the client can show how occupancy changes the contribution without recomputing. In each row, `passenger_count` **excludes** the driver and the total number of occupants, **including the driver**, is `passenger_count + 1`. The UI must label rows by total occupants including the driver (e.g. "3 people incl. driver"). The row range depends on the open occupancy decision (§13.2 item 2).
+**Occupancy scenarios** (PRODUCT_BRIEF §15.3, decisions D7 and D12): `estimate.contribution_by_occupant_count` has exactly **7 rows, `occupant_count = 2…8`** (including the driver), in that order. Each row gives `occupant_count`, its `cost_sharing_divisor` under the request's sharing method, and the presented contribution range, so the client can show how occupancy changes the contribution without recomputing. The UI labels rows by total occupants including the driver (e.g. "3 people incl. driver"). There is no 1-occupant row: a driver alone has no one to share with, and under `equal_passengers_only` the divisor would be 0.
 
-Each scenario is rounded independently (§9.2). Exact values and presented points never increase with more passengers, but a presented *bound* can: when the step changes between scenarios, e.g. JPY 600–1100 for 7 passengers vs 610–920 for 8 (review Q-32). The UI should lead with the point and the range rather than imply strict monotonicity of the bounds.
+Each scenario is rounded independently (§9.2). Exact values and presented points never increase with more occupants, but a presented *bound* can when the step changes between scenarios (review Q-32). The UI should lead with the point and the range rather than imply strict monotonicity of the bounds.
 
 ## 9. Rounding, presentation and string formats
 
@@ -332,7 +339,7 @@ The field `advertised_total_all_passengers` is **removed permanently** (decision
 - Use neutral, factual wording. Approved style: "This offer is above the estimated fuel-sharing contribution range."
 - Never use or imply "overcharging", "unfair", "scam", "dishonest" or equivalents, in any language.
 - Any `above_range` display must show the exclusions (operating costs not included) and the confidence level alongside it.
-- When the estimate is zero (zero distance, free charging), any positive advertised price is `above_range`. The copy must explain that the estimate covers only the listed trip expenses.
+- When the energy cost is zero (free charging) and the trip expenses are zero, any positive advertised price is `above_range`. The copy must explain that the estimate covers only the listed trip expenses.
 - Additional-expense inputs must tell users not to enter fuel or charging there, to prevent double counting.
 
 ## 11. Confidence and explanation codes
@@ -376,8 +383,8 @@ Confidence describes how reliable the inputs are. It is not a statistical probab
 | limitation | `excludes_vehicle_operating_costs` | always | — |
 | limitation | `no_tolls_included` | no `toll` expense supplied | — |
 | limitation | `no_currency_conversion` | comparison `not_comparable` | `estimate_currency`, `advertised_currency` |
-| warning | `zero_distance` | distance = 0 | — |
-| warning | `consumption_outside_typical_range` | §5.2 | `typical_min`, `typical_max`, `unit` (input unit) |
+| warning | `consumption_outside_typical_range` | §5.2 rule 2 | `typical_min`, `typical_max`, `unit` (input unit) |
+| warning | `official_rating_below_typical_range` | §5.2 rule 1 | `typical_min`, `typical_max`, `unit` (input unit) |
 | warning | `energy_price_stale` | §11.1 | `observed_on`, `age_days` |
 | warning | `energy_price_zero` | energy price = 0 | — |
 
@@ -387,9 +394,11 @@ Adding a code is a contract minor-version change plus new frontend translations.
 
 | Case | Behaviour | Fixture |
 |---|---|---|
-| Distance 0 | Valid. Energy cost 0; expenses still shared; warning `zero_distance`. | E4 |
+| Distance 0 | 422 `value_out_of_range` at `/trip/distance/value` (decision D10). A parking-only cost is not a trip to evaluate. | E4 |
 | Energy price 0 | Valid; warning `energy_price_zero`. | E14 |
-| Everything 0 | Ranges `0.00–0.00` (step = minor unit); advertised 0 → `within_range` | — |
+| Zero trip expenses (price 0, no expenses) | Ranges `0.00–0.00` (step = minor unit); advertised 0 → `within_range` | — |
+| Official rating < 2 L/100 km | Warning `official_rating_below_typical_range`, no confidence cap (D11) | E24 |
+| Occupants outside 2–8 | 422 `value_out_of_range` at `/occupancy/occupant_count` | X17, X18 |
 | Advertised on a presented bound | `within_range` (inclusive) | E16 |
 | Rounding boundaries | Exact arithmetic decides | E17, E18, E19 |
 | Difference in (−0.005, 0) | `"0.00"`, never `"-0.00"` | E21 |
@@ -400,7 +409,7 @@ Adding a code is a contract minor-version change plus new frontend translations.
 | Negative, exponent, localized or whitespace decimals | 422 `invalid_decimal` | X01, X02, X16 |
 | Numbers where strings are expected, floats as integers | 422 `invalid_type` | X12 |
 | Trailing zeros beyond minor units | Accepted | E22 |
-| PHEV | The user picks one energy type; mixed mode unsupported | — |
+| PHEV | The user picks one energy type; mixed mode unsupported. A low official rating gets an explanatory warning (§5.2). | E24 |
 | Fuel also entered as an expense | Not detectable; prevented by UI guidance (§10.3). M2 must de-duplicate provider and user tolls. | — |
 
 ## 13. Product-owner decisions
@@ -415,24 +424,20 @@ Adding a code is a contract minor-version change plus new frontend translations.
 | D4 | `difference_from_point` appears only in the detailed breakdown, never as the headline | §10.2 |
 | D5 | The "passengers together" field (`advertised_total_all_passengers`) is **removed permanently** | §10.2 |
 | D6 | A missing price date is disclosed (`energy_price_date_unknown`) and does **not** reduce confidence | §11.1 |
-| D7 | Keep the contribution-by-occupancy table, with occupants explicitly including the driver | §8 (see §13.2 for the open definition) |
+| D7 | Keep the contribution-by-occupancy table, with occupants explicitly including the driver | §8 |
 | D8 | The cost breakdown and confidence factors satisfy "most influential factors" for the MVP | §1 |
 | D9 | Exact-fraction arithmetic and all existing regression fixtures are preserved | §3, §15 |
+| D10 | Numerical limits L1–L15 approved. **Zero-distance trips are rejected** as invalid (L1 is `0 < d`); the `zero_distance` warning no longer exists | §5.1, §5.6, §12; E4 |
+| D11 | An official liquid rating below 2 L/100 km gets an explanatory warning but does **not** by itself reduce confidence to `low` | §5.2, §11.2; E24 |
+| D12 | Occupancy option C: the input is **`occupant_count`**, 2–8, **including the driver**; the contribution table covers 2–8 occupants | §5.1, §7, §8, L10; E20, X17, X18 |
 
-### 13.2 Awaiting product-owner approval
+### 13.2 Open items (non-blocking; M0 closed)
 
-1. **Numerical limits L1–L10, L12–L15** in §5.6 (L11 is approved).
-2. **Occupancy definition conflict.** The decision "maximum of 8 occupants, including the driver" (and "a table for 1–8 occupants") does not match the current model, where `passenger_count` excludes the driver and goes up to 8 (9 occupants). A one-occupant row (driver alone) has no one to share with. Fixture E20 uses 8 passengers. Options:
-   A one-occupant row (driver alone) is impossible under every option: there are no passengers, and under `equal_passengers_only` the divisor would be 0. The table therefore starts at **2 occupants**.
-   - **A.** Maximum 8 occupants including the driver, keeping the `passenger_count` field with a cap of 7.
-     - Contract changes: `passenger_count` max 8 → 7 (request and `inputs_used`); divisor max 9 → 8; table length and row max 8 → 7; `ReferenceData.passenger_count_max` → 7; L10.
-     - Fixtures: the 8th table row is removed from all 21 success fixtures (no existing value changes); E20 is recomputed with 7 passengers; a new 422 fixture rejects 8 passengers.
-   - **B.** Keep up to 8 passengers plus the driver (9 occupants, e.g. 9-seat vans). Add total-occupant labels only. All fixtures keep their values. This reverses part of the instruction "8 including the driver".
-   - **C.** *(raised by Agent 5)* Replace the input with **`occupant_count`** (total, including the driver, 2–8) and key the table rows by it. This matches the product owner's wording and the required UI labels exactly, and removes the off-by-one translation between "passengers" and "occupants".
-     - It is a breaking rename, which is cheapest now, before any code exists.
-     - Contract and fixture impact: the same as A, plus the field rename in all requests, responses and the explanation params.
+The former items were decided: limits as D10/D11, occupancy as D12 (option C). The options considered are recorded in [M0-review-resolution.md](../reviews/M0-review-resolution.md) and the round-3 review. Three confirmations remain open. Until the product owner decides, the current rules stand.
 
-   **Recommendation: C**, if "8 including the driver" is confirmed. Until this is decided, the contract and fixtures keep the current model (`passenger_count` 1–8 excluding the driver).
+1. **Scope of D11** (§5.2 scope note): the rule applies to every liquid vehicle with an official rating below 2 L/100 km, because v1 has no powertrain field.
+2. **Hard minimum for plug-in hybrid ratings** (review Q-44): official PHEV ratings below 0.5 L/100 km would be rejected by L2. Whether such ratings occur has not been verified.
+3. **Comparison for low official ratings** (review Q-45): without a cap, a PHEV estimate based on its official rating can label an offer `above_range` when real consumption is probably higher. The warning and the `official_rating_may_understate` assumption disclose this.
 
 ## 14. Versioning
 
@@ -444,40 +449,49 @@ Adding a code is a contract minor-version change plus new frontend translations.
 
 The fixtures in `contracts/fixtures/evaluations/` are normative. Each contains the full expected response, computed with exact rational arithmetic, generated independently of the implementation and verified by Agent 5. Summary (evaluated at 2026-12-03T12:00:00Z):
 
-| ID | Input summary | Energy cost | Trip exp. | Contribution | Presented (step) | Comparison | Confidence |
+| ID | Input summary (occupants include the driver) | Energy cost | Trip exp. | Contribution | Presented (step) | Comparison | Confidence |
 |---|---|---|---|---|---|---|---|
-| E1 | 350 km · 6.5 L/100 km official · 1.80 EUR/L · 2 pax incl. driver · adv 15.00 | 40.95 | 40.95 | 13.65 | 12–17, pt 14 (1) | within, +1.35 | medium |
-| E2 | 220 mi · 30 mpg_us measured · 3.60 USD/gal_us · toll 12.00 · 3 pax passengers-only · adv 20.00 | 26.40 | 38.40 | 12.80 | 11–14, pt 13 (1) | above, +7.20 | high |
-| E3 | 120 km · 150 Wh/km official · 35 JPY/kWh · 1 pax incl. · adv 1000 | 630 | 630 | 315 | 280–380, pt 320 (10) | above, +685 | medium |
-| E4 | 0 km · 6 L/100 km estimate · 1.50 EUR/L · parking 5.00 · 1 pax incl. · adv 3.00 | 0.00 | 5.00 | 2.50 | 2.5–2.5 (0.1) | above, +0.50 | low |
+| E1 | 350 km · 6.5 L/100 km official · 1.80 EUR/L · 3 occupants incl. · adv 15.00 | 40.95 | 40.95 | 13.65 | 12–17, pt 14 (1) | within, +1.35 | medium |
+| E2 | 220 mi · 30 mpg_us measured · 3.60 USD/gal_us · toll 12.00 · 4 occupants passengers-only · adv 20.00 | 26.40 | 38.40 | 12.80 | 11–14, pt 13 (1) | above, +7.20 | high |
+| E3 | 120 km · 150 Wh/km official · 35 JPY/kWh · 2 occupants incl. · adv 1000 | 630 | 630 | 315 | 280–380, pt 320 (10) | above, +685 | medium |
+| E4 | 0 km (zero distance) | 422 `value_out_of_range` at `/trip/distance/value` (D10) | | | | | |
 | E5 | E1 with adv 15.00 USD | 40.95 | 40.95 | 13.65 | 12–17 (1) | not_comparable | medium |
 | E6 | E1 + toll 4.00 USD | 422 `currency_mismatch` at `/additional_expenses/0/currency` | | | | | |
-| E7 | 100 km diesel · 40 mpg_imp measured · 1.50 GBP/L · 1 pax incl. | 10.59 | 10.59 | 5.30 | 4.7–5.9, pt 5.3 (0.1) | not_requested | high |
-| E8 | 100 km · 18 km/L estimate · 1.40 EUR/L · 4 pax incl. · adv 4.00 | 7.78 | 7.78 | 1.56 | 1.2–1.9, pt 1.6 (0.1) | above, +2.44 | low |
+| E7 | 100 km diesel · 40 mpg_imp measured · 1.50 GBP/L · 2 occupants incl. | 10.59 | 10.59 | 5.30 | 4.7–5.9, pt 5.3 (0.1) | not_requested | high |
+| E8 | 100 km · 18 km/L estimate · 1.40 EUR/L · 5 occupants incl. · adv 4.00 | 7.78 | 7.78 | 1.56 | 1.2–1.9, pt 1.6 (0.1) | above, +2.44 | low |
 | E9 | E1 with adv 10.00 | 40.95 | 40.95 | 13.65 | 12–17 (1) | below, −3.65 | medium |
 | E10 | E1 measured, price observed 32 days earlier | 40.95 | 40.95 | 13.65 | 12–16 (1) | within | medium (stale cap) |
 | E11 | as E10, 31 days | 40.95 | 40.95 | 13.65 | 12–16 (1) | within | high |
 | E12 | as E10, observed tomorrow | 40.95 | 40.95 | 13.65 | 12–16 (1) | within | high |
-| E13 | 80 km · 30 L/100 km measured · 7.00 GBP/gal_imp · 2 pax incl. · adv 10.00 | 36.95 | 36.95 | 12.32 | 11–14, pt 12 (1) | below, −2.32 | low (typical-range cap) |
-| E14 | 60 km · 6 km/kWh measured · 0 EUR/kWh · parking 4.00 · 1 pax incl. · adv 2.00 | 0.00 | 4.00 | 2.00 | 2.0–2.0 (0.1) | within, 0.00 | high |
-| E15 | 250 km LPG · 9.5 L/100 km official · 0.075 KWD/L · toll 0.500 + parking 1.250 · 3 pax passengers-only · adv 1.500 · MOCK provider distance | 1.781 | 3.531 | 1.177 | 1.1–1.3, pt 1.2 (0.1) | above, +0.323 | medium |
-| E16 | 150 mi · 3.5 mi/kWh official · 0.20 USD/kWh · 1 pax incl. · adv = presented high | 8.57 | 8.57 | 4.29 | 3.8–5.2, pt 4.3 (0.1) | within (on bound) | medium |
-| E17 | 90 km · 9 km/L estimate · 1.00 EUR/L · 1 pax incl. | 10.00 | 10.00 | 5.00 | energy 8–12 (1) | not_requested | low |
-| E18 | 100 km · 9 km/L estimate · 1.50 EUR/L · 1 pax incl. | 16.67 | 16.67 | 8.33 | 6–10, pt 8 (1) | not_requested | low |
-| E19 | 100 mi · 20 mpg_us official · 2.50 USD/gal_us · 1 pax incl. · adv 7.55 | 12.50 | 12.50 | 6.25 | 5.6–7.5, pt 6.3 (0.1) | above, +1.30 | medium |
-| E20 | Maximum valid inputs (20 000 km, 200 kWh/100 km, 10 000 000 EUR/kWh, 10 × 1e9 expenses, 8 pax, adv 1e9) | 400000000000.00 | 410000000000.00 | 51250000000.00 | 41e9–62e9 (1e9) | below | low |
-| E21 | 100 km · 18 km/L estimate · 1.40 EUR/L · 3 pax incl. · adv 1.94 | 7.78 | 7.78 | 1.94 | 1.5–2.4, pt 1.9 (0.1) | within, **0.00** | low |
+| E13 | 80 km · 30 L/100 km measured · 7.00 GBP/gal_imp · 3 occupants incl. · adv 10.00 | 36.95 | 36.95 | 12.32 | 11–14, pt 12 (1) | below, −2.32 | low (typical-range cap) |
+| E14 | 60 km · 6 km/kWh measured · 0 EUR/kWh · parking 4.00 · 2 occupants incl. · adv 2.00 | 0.00 | 4.00 | 2.00 | 2.0–2.0 (0.1) | within, 0.00 | high |
+| E15 | 250 km LPG · 9.5 L/100 km official · 0.075 KWD/L · toll 0.500 + parking 1.250 · 4 occupants passengers-only · adv 1.500 · MOCK provider distance | 1.781 | 3.531 | 1.177 | 1.1–1.3, pt 1.2 (0.1) | above, +0.323 | medium |
+| E16 | 150 mi · 3.5 mi/kWh official · 0.20 USD/kWh · 2 occupants incl. · adv = presented high | 8.57 | 8.57 | 4.29 | 3.8–5.2, pt 4.3 (0.1) | within (on bound) | medium |
+| E17 | 90 km · 9 km/L estimate · 1.00 EUR/L · 2 occupants incl. | 10.00 | 10.00 | 5.00 | energy 8–12 (1) | not_requested | low |
+| E18 | 100 km · 9 km/L estimate · 1.50 EUR/L · 2 occupants incl. | 16.67 | 16.67 | 8.33 | 6–10, pt 8 (1) | not_requested | low |
+| E19 | 100 mi · 20 mpg_us official · 2.50 USD/gal_us · 2 occupants incl. · adv 7.55 | 12.50 | 12.50 | 6.25 | 5.6–7.5, pt 6.3 (0.1) | above, +1.30 | medium |
+| E20 | Maximum valid inputs (20 000 km, 200 kWh/100 km, 10 000 000 EUR/kWh, 10 × 1e9 expenses, 8 occupants passengers-only (divisor 7), adv 1e9) | 400000000000.00 | 410000000000.00 | 58571428571.43 | 47e9–70e9, pt 59e9 (1e9) | below | low |
+| E21 | 100 km · 18 km/L estimate · 1.40 EUR/L · 4 occupants incl. · adv 1.94 | 7.78 | 7.78 | 1.94 | 1.5–2.4, pt 1.9 (0.1) | within, **0.00** | low |
 | E22 | E3 with adv "1000.00" JPY | 630 | 630 | 315 | 280–380 (10) | above, +685 | medium |
+| E23 | 100 km · 117.61 mpg_us measured · 1.50 EUR/L · 2 occupants incl. | 3.00 | 3.00 | 1.50 | 1.3–1.7, pt 1.5 (0.1) | not_requested | low; warning bounds 9.41–117.60 (inward) |
+| E24 | 100 km · 1.5 L/100 km **official** · 1.80 EUR/L · 2 occupants incl. · adv 2.00 | 2.70 | 2.70 | 1.35 | 1.2–1.7, pt 1.4 (0.1) | above, +0.65 | medium; `official_rating_below_typical_range` (D11) |
+| E25 | Outside typical range **and** stale price | 43.20 | 43.20 | 14.40 | 12–16, pt 14 (1) | not_requested | low; two cap factors |
+| E26 | `additional_expenses` omitted (echoed as `[]`) | 18.70 | 18.70 | 6.23 | 5.6–6.9, pt 6.2 (0.1) | above, +1.77 | high |
+| E27 | Ferry and other expenses · 4 occupants incl. | 39.90 | 88.40 | 22.10 | 21–24, pt 22 (1) | below, −2.10 | high |
+| E28 | E11 evaluated at 23:59:59Z (31 days) | 40.95 | 40.95 | 13.65 | 12–16 (1) | not_requested | high |
+| E29 | E11 evaluated at 00:00:00Z the next day (32 days) | 40.95 | 40.95 | 13.65 | 12–16 (1) | not_requested | medium (stale cap) |
+| E30 | 100 km · **exactly 2 L/100 km official** · 1.80 EUR/L · 2 occupants incl. | 3.60 | 3.60 | 1.80 | 1.6–2.2, pt 1.8 (0.1) | not_requested | medium; no warning (inclusive bound) |
+| E31 | 100 km diesel · 50.01 km/L official · 1.60 EUR/L · 2 occupants incl. · price 63 days old | 3.20 | 3.20 | 1.60 | 1.4–2.0, pt 1.6 (0.1) | not_requested | medium; warnings `official_rating_below_typical_range` (4.00–50.00 km_per_l) then stale |
 
-Validation fixtures X01–X16 cover every 422 error code and the precedence rules of §5.4.
+Validation fixtures X01–X23 (with E4 and E6) cover every 422 error code and the precedence rules of §5.4: X17/X18 occupants 9 and 1; X19 an unknown currency skips the decimal-places check; X20 an impossible date; X21 `null`; X22 a provider field on a user source; X23 `too_many_items` suppresses item errors. R01 is the expected `GET /v1/reference` body.
 
 ### Hand-check of E1
 
-350 × 6.5 ÷ 100 = 22.75 L; × 1.80 = 40.95 EUR; ÷ 3 = 13.65.
+350 × 6.5 ÷ 100 = 22.75 L; × 1.80 = 40.95 EUR; 3 occupants including the driver, `equal_including_driver` → ÷ 3 = 13.65.
 Band −10 %/+20 %: 12.285 – 16.38. Step = 10^(1−1) = 1 → 12 – 17, point 14. 15.00 ∈ [12, 17] → `within_range`.
 
 ### Hand-check of E19 (why exact arithmetic matters)
 
-100 mi ÷ 20 mpg_us = 5 US gal × 2.50 = 12.50 USD exactly; ÷ 2 = 6.25.
+100 mi ÷ 20 mpg_us = 5 US gal × 2.50 = 12.50 USD exactly; 2 occupants including the driver → ÷ 2 = 6.25.
 High = 12.50 × 1.2 ÷ 2 = **7.5 exactly** → step 0.1 → presented high 7.5. An advertised 7.55 is `above_range`.
 With 28-digit `Decimal` through the canonical path, high becomes 7.5000…01 → ceil 7.6 → `within_range`, which is wrong.

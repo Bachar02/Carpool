@@ -1,0 +1,57 @@
+{
+  "id": "X18",
+  "title": "1 occupant (driver alone) is invalid: minimum is 2 including the driver",
+  "spec_ref": "docs/domain/calculation-spec.md section 5.4",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "350",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "gasoline",
+      "consumption": {
+        "value": "6.5",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "official_rating"
+    },
+    "energy_price": {
+      "amount": "1.80",
+      "currency": "EUR",
+      "per_unit": "l",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [],
+    "occupancy": {
+      "occupant_count": 1,
+      "cost_sharing_method": "equal_including_driver"
+    },
+    "advertised_price": {
+      "amount": "15.00",
+      "currency": "EUR"
+    }
+  },
+  "expected_status": 422,
+  "expected": {
+    "status": 422,
+    "code": "validation_failed",
+    "errors": [
+      {
+        "pointer": "/occupancy/occupant_count",
+        "code": "value_out_of_range"
+      }
+    ]
+  }
+}
