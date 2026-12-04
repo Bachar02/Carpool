@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { resolveApiMode } from './tooling/api-mode.ts';
 
 const frontendRoot = fileURLToPath(new URL('.', import.meta.url));
 // Read-only access for the fixture-backed mock API (src/api/mock/). Nothing else outside frontend/.
@@ -13,33 +14,16 @@ const contractFixtures = fileURLToPath(
 // same-origin /api prefix (ADR-0007), which this proxy strips. No CORS is configured anywhere.
 const BACKEND_ORIGIN = 'http://127.0.0.1:8000';
 
-const API_MODES = ['http', 'mock'] as const;
-type ApiMode = (typeof API_MODES)[number];
-
-/**
- * VITE_API_MODE selects the EvaluationApi implementation. `vite --mode mock` (npm run dev:mock)
- * defaults it to "mock" so no .env file is needed. Mock data is synthetic and must never ship in a
- * production build, so that combination fails the build.
- */
-function resolveApiMode(mode: string, command: 'build' | 'serve'): ApiMode {
-  const env = loadEnv(mode, frontendRoot, 'VITE_');
-  const requested = env['VITE_API_MODE'] ?? (mode === 'mock' ? 'mock' : 'http');
-  const apiMode = API_MODES.find((candidate) => candidate === requested);
-  if (apiMode === undefined) {
-    throw new Error(
-      `VITE_API_MODE must be one of ${API_MODES.join(', ')}; received "${requested}".`,
-    );
-  }
-  if (apiMode === 'mock' && command === 'build' && mode === 'production') {
-    throw new Error('VITE_API_MODE=mock is not allowed in production builds (synthetic data).');
-  }
-  return apiMode;
-}
-
 export default defineConfig(({ mode, command }) => ({
   plugins: [react()],
   define: {
-    'import.meta.env.VITE_API_MODE': JSON.stringify(resolveApiMode(mode, command)),
+    'import.meta.env.VITE_API_MODE': JSON.stringify(
+      resolveApiMode({
+        requested: loadEnv(mode, frontendRoot, 'VITE_')['VITE_API_MODE'],
+        mode,
+        command,
+      }),
+    ),
   },
   server: {
     host: '127.0.0.1',
@@ -66,7 +50,7 @@ export default defineConfig(({ mode, command }) => ({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}', 'eslint/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}', 'eslint/**/*.test.ts', 'tooling/**/*.test.ts'],
     restoreMocks: true,
   },
 }));

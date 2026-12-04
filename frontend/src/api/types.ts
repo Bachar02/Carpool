@@ -7,11 +7,37 @@ type Schemas = components['schemas'];
 export type EvaluationRequest = Schemas['EvaluationRequest'];
 export type EvaluationResult = Schemas['EvaluationResult'];
 export type ReferenceData = Schemas['ReferenceData'];
-export type Problem = Schemas['Problem'];
-export type ProblemCode = Problem['code'];
-export type FieldError = NonNullable<Problem['errors']>[number];
 export type Money = Schemas['Money'];
 export type SignedMoney = Schemas['SignedMoney'];
+
+/** The problem body exactly as the contract (openapi.yaml) defines it. */
+export type ContractProblem = Schemas['Problem'];
+export type ProblemCode = ContractProblem['code'];
+export type KnownFieldError = NonNullable<ContractProblem['errors']>[number];
+export type FieldErrorCode = KnownFieldError['code'];
+
+/**
+ * A field error whose code this client does not know (e.g. added by a newer backend, review Q-92).
+ * It is kept so the UI can still show a generic message on that field. `received_code` is present
+ * only when the code is a plain snake_case token (never arbitrary text).
+ */
+export type UnrecognizedFieldError = {
+  pointer: string;
+  code: 'unrecognized';
+  received_code?: string;
+};
+export type FieldError = KnownFieldError | UnrecognizedFieldError;
+
+/**
+ * Problem as seen by the client: the contract shape, except that unknown problem or field-error
+ * codes are preserved as `'unrecognized'` instead of rejecting the whole body (forward compatible
+ * with additive contract changes).
+ */
+export type Problem = Omit<ContractProblem, 'code' | 'errors'> & {
+  code: ProblemCode | 'unrecognized';
+  received_code?: string;
+  errors?: FieldError[];
+};
 
 /** A 422 `validation_failed` problem; `errors` is always present for this code. */
 export type ValidationProblem = Problem & {

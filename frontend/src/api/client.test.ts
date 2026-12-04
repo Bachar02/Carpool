@@ -126,9 +126,74 @@ describe('createHttpEvaluationApi.evaluate', () => {
     expect(await api.evaluate(request)).toEqual({ kind: 'unexpected_response', status: 200 });
   });
 
-  it('maps a problem body with an unknown code to unexpected_response', async () => {
-    const { api } = apiWith(jsonResponse(500, problem(500, 'teapot'), 'application/problem+json'));
-    expect(await api.evaluate(request)).toEqual({ kind: 'unexpected_response', status: 500 });
+  it('keeps a problem with an unknown (future) problem code as unrecognized (Q-92)', async () => {
+    const { api } = apiWith(
+      jsonResponse(503, problem(503, 'service_paused'), 'application/problem+json'),
+    );
+    expect(await api.evaluate(request)).toEqual({
+      kind: 'problem',
+      origin: 'http',
+      status: 503,
+      problem: {
+        type: 'about:blank',
+        title: 'Problem',
+        status: 503,
+        code: 'unrecognized',
+        received_code: 'service_paused',
+      },
+    });
+  });
+
+  it('keeps known field errors and surfaces unknown field-error codes per pointer (Q-92)', async () => {
+    const body = problem(422, 'validation_failed', {
+      errors: [
+        { pointer: '/trip/distance/value', code: 'value_out_of_range', params: { max: '20000' } },
+        { pointer: '/energy_price/amount', code: 'price_not_plausible', params: { x: '1' } },
+        { pointer: '/occupancy/occupant_count', code: 'Some free text <b>' },
+      ],
+    });
+    const { api } = apiWith(jsonResponse(422, body, 'application/problem+json'));
+    const outcome = await api.evaluate(request);
+    expect(outcome.kind).toBe('validation_failed');
+    if (outcome.kind !== 'validation_failed') return;
+    expect(outcome.problem.errors).toEqual([
+      { pointer: '/trip/distance/value', code: 'value_out_of_range', params: { max: '20000' } },
+      {
+        pointer: '/energy_price/amount',
+        code: 'unrecognized',
+        received_code: 'price_not_plausible',
+      },
+      // Not a plain code token: the text is never echoed.
+      { pointer: '/occupancy/occupant_count', code: 'unrecognized' },
+    ]);
+  });
+
+  it('still rejects problem bodies missing required members or with malformed errors', async () => {
+    for (const body of [
+      { title: 'x', status: 500, code: 'internal_error' },
+      problem(422, 'validation_failed', { errors: 'nope' }),
+      problem(422, 'validation_failed', { errors: [{ code: 'required' }] }),
+      problem(500, 42 as unknown as string),
+    ]) {
+      const { api } = apiWith(jsonResponse(422, body, 'application/problem+json'));
+      expect(await api.evaluate(request)).toEqual({ kind: 'unexpected_response', status: 422 });
+    }
+  });
+
+  it('drops field-error params that are not string maps, keeping the error', async () => {
+    const body = problem(422, 'validation_failed', {
+      errors: [{ pointer: '/x', code: 'required', params: { n: 1 } }],
+    });
+    const outcome = await apiWith(jsonResponse(422, body, 'application/problem+json')).api.evaluate(
+      request,
+    );
+    expect(outcome).toMatchObject({
+      kind: 'validation_failed',
+      problem: { errors: [{ pointer: '/x', code: 'required' }] },
+    });
+    if (outcome.kind === 'validation_failed') {
+      expect(outcome.problem.errors[0]).not.toHaveProperty('params');
+    }
   });
 
   it('maps a fetch rejection to network_error/network', async () => {

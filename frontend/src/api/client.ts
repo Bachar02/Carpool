@@ -1,4 +1,4 @@
-import { isProblem, isValidationProblem } from './problem';
+import { isValidationProblem, parseProblem } from './problem';
 import type {
   EvaluateOutcome,
   EvaluationApi,
@@ -89,8 +89,9 @@ async function sendJson(
 }
 
 function asProblemOutcome(raw: RawResponse): ProblemOutcome | UnexpectedResponse {
-  if (isProblem(raw.body)) {
-    return { kind: 'problem', origin: 'http', status: raw.status, problem: raw.body };
+  const problem = parseProblem(raw.body);
+  if (problem !== undefined) {
+    return { kind: 'problem', origin: 'http', status: raw.status, problem };
   }
   return { kind: 'unexpected_response', status: raw.status };
 }
