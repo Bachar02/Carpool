@@ -1,0 +1,377 @@
+{
+  "id": "E26",
+  "title": "additional_expenses omitted from the request: treated as an empty list",
+  "spec_ref": "docs/domain/calculation-spec.md section 15",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "200",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "diesel",
+      "consumption": {
+        "value": "5.5",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "measured"
+    },
+    "energy_price": {
+      "amount": "1.70",
+      "currency": "EUR",
+      "per_unit": "l",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "occupancy": {
+      "occupant_count": 3,
+      "cost_sharing_method": "equal_including_driver"
+    },
+    "advertised_price": {
+      "amount": "8.00",
+      "currency": "EUR"
+    }
+  },
+  "expected_status": 200,
+  "expected": {
+    "contract_version": "1.0.0",
+    "methodology_version": "1.0.0",
+    "evaluated_at": "2026-12-03T12:00:00Z",
+    "currency": "EUR",
+    "inputs_used": {
+      "distance": {
+        "value": "200",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption": {
+        "value": "5.5",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "measured",
+      "energy_type": "diesel",
+      "energy_price": {
+        "amount": "1.70",
+        "currency": "EUR",
+        "per_unit": "l",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "additional_expenses": [],
+      "occupancy": {
+        "occupant_count": 3,
+        "cost_sharing_method": "equal_including_driver",
+        "cost_sharing_divisor": 3
+      },
+      "advertised_price": {
+        "amount": "8.00",
+        "currency": "EUR"
+      }
+    },
+    "calculation": {
+      "distance": {
+        "value": "200.00",
+        "unit": "km"
+      },
+      "consumption_canonical": {
+        "value": "5.50",
+        "unit": "l_per_100km"
+      },
+      "energy_quantity": {
+        "value": "11.00",
+        "unit": "l"
+      },
+      "energy_quantity_in_price_unit": {
+        "value": "11.00",
+        "unit": "l"
+      },
+      "energy_price_canonical": {
+        "amount": "1.700000",
+        "currency": "EUR",
+        "per_unit": "l"
+      },
+      "energy_cost": {
+        "amount": "18.70",
+        "currency": "EUR"
+      },
+      "additional_expenses_total": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "trip_expenses": {
+        "amount": "18.70",
+        "currency": "EUR"
+      },
+      "suggested_contribution_per_passenger": {
+        "amount": "6.23",
+        "currency": "EUR"
+      },
+      "steps": [
+        {
+          "formula_id": "distance_to_km",
+          "params": {
+            "input_value": "200",
+            "input_unit": "km",
+            "distance_km": "200.00"
+          }
+        },
+        {
+          "formula_id": "consumption_to_canonical",
+          "params": {
+            "input_value": "5.5",
+            "input_unit": "l_per_100km",
+            "canonical_value": "5.50",
+            "canonical_unit": "l_per_100km"
+          }
+        },
+        {
+          "formula_id": "energy_quantity",
+          "params": {
+            "distance_km": "200.00",
+            "consumption": "5.50",
+            "consumption_unit": "l_per_100km",
+            "energy_quantity": "11.00",
+            "energy_unit": "l"
+          }
+        },
+        {
+          "formula_id": "energy_price_to_canonical",
+          "params": {
+            "input_amount": "1.70",
+            "input_per_unit": "l",
+            "canonical_amount": "1.700000",
+            "canonical_per_unit": "l",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "energy_cost",
+          "params": {
+            "energy_quantity": "11.00",
+            "energy_unit": "l",
+            "unit_price": "1.700000",
+            "energy_cost": "18.70",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "additional_expenses_total",
+          "params": {
+            "item_count": "0",
+            "total": "0.00",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "trip_expenses",
+          "params": {
+            "energy_cost": "18.70",
+            "additional_expenses_total": "0.00",
+            "trip_expenses": "18.70",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "contribution_per_passenger",
+          "params": {
+            "trip_expenses": "18.70",
+            "divisor": "3",
+            "contribution": "6.23",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "consumption_band",
+          "params": {
+            "basis": "measured",
+            "lower_pct": "10",
+            "upper_pct": "10"
+          }
+        }
+      ]
+    },
+    "estimate": {
+      "energy_cost": {
+        "low": "16",
+        "point": "19",
+        "high": "21",
+        "step": "1",
+        "currency": "EUR"
+      },
+      "trip_expenses": {
+        "low": "16",
+        "point": "19",
+        "high": "21",
+        "step": "1",
+        "currency": "EUR"
+      },
+      "suggested_contribution": {
+        "low": "5.6",
+        "point": "6.2",
+        "high": "6.9",
+        "step": "0.1",
+        "currency": "EUR"
+      },
+      "range_basis": {
+        "source": "consumption_basis",
+        "basis": "measured",
+        "lower_pct": "10",
+        "upper_pct": "10"
+      },
+      "contribution_by_occupant_count": [
+        {
+          "occupant_count": 2,
+          "cost_sharing_divisor": 2,
+          "suggested_contribution": {
+            "low": "8",
+            "point": "9",
+            "high": "11",
+            "step": "1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 3,
+          "cost_sharing_divisor": 3,
+          "suggested_contribution": {
+            "low": "5.6",
+            "point": "6.2",
+            "high": "6.9",
+            "step": "0.1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 4,
+          "cost_sharing_divisor": 4,
+          "suggested_contribution": {
+            "low": "4.2",
+            "point": "4.7",
+            "high": "5.2",
+            "step": "0.1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 5,
+          "cost_sharing_divisor": 5,
+          "suggested_contribution": {
+            "low": "3.3",
+            "point": "3.7",
+            "high": "4.2",
+            "step": "0.1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 6,
+          "cost_sharing_divisor": 6,
+          "suggested_contribution": {
+            "low": "2.8",
+            "point": "3.1",
+            "high": "3.5",
+            "step": "0.1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 7,
+          "cost_sharing_divisor": 7,
+          "suggested_contribution": {
+            "low": "2.4",
+            "point": "2.7",
+            "high": "3.0",
+            "step": "0.1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 8,
+          "cost_sharing_divisor": 8,
+          "suggested_contribution": {
+            "low": "2.1",
+            "point": "2.3",
+            "high": "2.6",
+            "step": "0.1",
+            "currency": "EUR"
+          }
+        }
+      ]
+    },
+    "comparison": {
+      "status": "compared",
+      "advertised_price": {
+        "amount": "8.00",
+        "currency": "EUR"
+      },
+      "position": "above_range",
+      "difference_from_point": {
+        "amount": "1.77",
+        "currency": "EUR"
+      }
+    },
+    "confidence": {
+      "level": "high",
+      "factors": [
+        "consumption_measured"
+      ]
+    },
+    "assumptions": [
+      {
+        "code": "cost_sharing_method",
+        "params": {
+          "method": "equal_including_driver",
+          "divisor": "3"
+        }
+      },
+      {
+        "code": "advertised_price_per_passenger"
+      },
+      {
+        "code": "distance_as_provided"
+      },
+      {
+        "code": "energy_price_as_provided"
+      },
+      {
+        "code": "energy_price_date_unknown"
+      },
+      {
+        "code": "consumption_constant_conditions"
+      },
+      {
+        "code": "consumption_band",
+        "params": {
+          "basis": "measured",
+          "lower_pct": "10",
+          "upper_pct": "10"
+        }
+      }
+    ],
+    "limitations": [
+      {
+        "code": "excludes_vehicle_operating_costs"
+      },
+      {
+        "code": "no_tolls_included"
+      }
+    ],
+    "warnings": []
+  }
+}

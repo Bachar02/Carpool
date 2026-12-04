@@ -1,6 +1,6 @@
 # ADR-0004 — Contract-first API with OpenAPI as source of truth
 
-**Status:** Proposed. Direction approved by the product owner on 2026-12-03; this text awaits final M0 approval.
+**Status:** Accepted (M0 closure, 2026-12-03). Direction approved by the product owner on 2026-12-03.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # Architecture Overview
 
-**Owner:** Agent 1. **Status:** M0, approved direction. **No application code exists yet.** The folders below are the target structure, created when each owning agent starts M1/M3 work.
+**Owner:** Agent 1. **Status:** approved direction; M1 implementation in progress. The backend layers, `ports/` stubs and the frontend scaffold exist; `adapters/` is empty until M2. The folders below are the target structure.
 
 Decisions: [docs/adr/](../adr/README.md). Calculations: [calculation-spec.md](../domain/calculation-spec.md). Contract: [openapi.yaml](../../contracts/openapi.yaml).
 
@@ -61,7 +61,7 @@ The currency table (`backend/data/iso4217.csv`) is read once by `main` at startu
 | `docs/data/` (M2) | **Agent 4** | Provider evaluations, source register, coverage |
 | `docs/reviews/` | **Agent 5** | Review findings, release readiness |
 | `backend/pyproject.toml`, `backend/uv.lock` | **Agent 3** | Backend deps (Agent 4 requests additions) |
-| `backend/src/carpool_eval/domain/` | **Agent 3** | `numbers.py`, `units.py`, `money.py`, `currency_table.py`, `consumption.py`, `sharing.py`, `estimate.py`, `presentation.py`, `explanations.py`, `limits.py`, `validation.py`, `errors.py` |
+| `backend/src/carpool_eval/domain/` | **Agent 3** | `numbers.py`, `units.py`, `money.py`, `currency_table.py`, `inputs.py`, `sharing.py`, `estimate.py`, `presentation.py`, `explanations.py`, `evaluation.py`, `reference.py`, `limits.py`, `validation.py`, `errors.py` (consumption bands live in `limits.py`; the planned `consumption.py` was not needed) |
 | `backend/src/carpool_eval/application/` | **Agent 3** | Use cases |
 | `backend/src/carpool_eval/api/` | **Agent 3** | Routes, request/response models, problem mapping |
 | `backend/src/carpool_eval/ports/` | **Agent 1** (interfaces) | Provider interfaces (M2) |

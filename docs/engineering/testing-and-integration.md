@@ -29,7 +29,8 @@ CI never calls real external providers. Live-provider smoke checks are manual, o
   - `PresentedRange.currency` equals the result currency;
   - array orders (assumptions, steps, factors, scenarios);
   - `evaluated_at` is in `Z` form with whole seconds;
-  - `passenger_count` is rejected when sent as `2.0` (strict mode).
+  - `occupant_count` is rejected when sent as `3.0` (strict mode; fixture X12);
+  - `contribution_by_occupant_count` has exactly the rows 2…8 in order, and each row's `cost_sharing_divisor` follows calculation-spec §7.
 - **Naming:** `test_<unit>_<behaviour>_<condition>`, e.g. `test_contribution_divides_by_occupants_when_driver_included`.
 - **Mock data is labeled:** files and constants containing synthetic data include `mock`/`synthetic` in the name and are never used outside tests or local mode.
 
@@ -39,7 +40,7 @@ CI never calls real external providers. Live-provider smoke checks are manual, o
 - The domain produces the same output as the oracle on generated inputs, including inputs placed on rounding boundaries (decade edges, exact step multiples).
 - Energy cost is linear in distance, consumption and price.
 - `contribution × divisor == trip_expenses` (unrounded).
-- Contribution is non-increasing in `passenger_count`.
+- Contribution is non-increasing in `occupant_count`.
 - `presented_low ≤ presented_point ≤ presented_high`, and the presented range contains the unrounded range.
 - Outputs never negative. Outputs never use exponent notation.
 - Mixed-currency money arithmetic always raises.

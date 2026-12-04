@@ -1,0 +1,146 @@
+{
+  "id": "X23",
+  "title": "Eleven expenses with invalid currencies: only too_many_items is reported",
+  "spec_ref": "docs/domain/calculation-spec.md section 5.4",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "350",
+        "unit": "km",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "gasoline",
+      "consumption": {
+        "value": "6.5",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "consumption_basis": "official_rating"
+    },
+    "energy_price": {
+      "amount": "1.80",
+      "currency": "EUR",
+      "per_unit": "l",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      {
+        "kind": "other",
+        "amount": "1.00",
+        "currency": "USD",
+        "source": {
+          "kind": "user_entered"
+        }
+      }
+    ],
+    "occupancy": {
+      "occupant_count": 3,
+      "cost_sharing_method": "equal_including_driver"
+    },
+    "advertised_price": {
+      "amount": "15.00",
+      "currency": "EUR"
+    }
+  },
+  "expected_status": 422,
+  "expected": {
+    "status": 422,
+    "code": "validation_failed",
+    "errors": [
+      {
+        "pointer": "/additional_expenses",
+        "code": "too_many_items"
+      }
+    ]
+  }
+}

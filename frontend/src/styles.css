@@ -1,0 +1,67 @@
+/* Logical properties only (inline/block), so right-to-left locales lay out correctly. System fonts
+   only: no web fonts or third-party resources. */
+:root {
+  color-scheme: light dark;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Noto Sans',
+    sans-serif;
+  line-height: 1.5;
+  --color-text: #1b1f24;
+  --color-muted: #4a5360;
+  --color-background: #ffffff;
+  --color-accent: #1f4e79;
+  color: var(--color-text);
+  background-color: var(--color-background);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-text: #e8eaed;
+    --color-muted: #b4bac3;
+    --color-background: #14171b;
+    --color-accent: #8cb8e6;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.app-shell {
+  max-inline-size: 42rem;
+  margin-inline: auto;
+  padding-block: 3rem;
+  padding-inline: 1.25rem;
+  text-align: start;
+}
+
+.app-shell h1 {
+  margin-block: 0 1rem;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  line-height: 1.2;
+  color: var(--color-accent);
+}
+
+.app-shell__description {
+  font-size: 1.125rem;
+}
+
+.app-shell__status {
+  border-inline-start: 0.25rem solid var(--color-accent);
+  padding-inline-start: 0.75rem;
+}
+
+.app-shell__note {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}

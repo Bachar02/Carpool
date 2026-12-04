@@ -35,7 +35,7 @@
     },
     "additional_expenses": [],
     "occupancy": {
-      "passenger_count": 2
+      "occupant_count": 3
     },
     "advertised_price": {
       "amount": "15.00",

@@ -44,7 +44,7 @@
       }
     ],
     "occupancy": {
-      "passenger_count": 2,
+      "occupant_count": 3,
       "cost_sharing_method": "equal_including_driver"
     },
     "advertised_price": {

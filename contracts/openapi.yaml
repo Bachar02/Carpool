@@ -4,7 +4,8 @@ info:
   version: 1.0.0
   summary: Stateless evaluation of a carpool offer against a transparent cost estimate.
   description: |
-    STATUS: M0 draft (revised after Agent 5 review), pending product-owner approval.
+    STATUS: M0 final candidate. Pre-release: no implementation or consumer exists yet, so the M0 changes
+    (occupant_count, zero-distance rejection) are made within 1.0.0 rather than as a /v2.
 
     Authoritative contract between the web client and the backend (ADR-0004).
     Calculation semantics: docs/domain/calculation-spec.md (methodology v1.0.0).
@@ -210,6 +211,7 @@ components:
     # ================= request =================
     DistanceInput:
       type: object
+      description: Distance must be greater than 0 and at most 20 000 km after conversion (calculation-spec §5.6 L1).
       additionalProperties: false
       required: [value, unit, source]
       properties:
@@ -251,13 +253,15 @@ components:
     OccupancyInput:
       type: object
       additionalProperties: false
-      required: [passenger_count, cost_sharing_method]
+      required: [occupant_count, cost_sharing_method]
       properties:
-        passenger_count:
+        occupant_count:
           type: integer
-          minimum: 1
+          minimum: 2
           maximum: 8
-          description: Passengers excluding the driver. Must be a JSON integer token (2.0 is rejected).
+          description: |
+            Total people in the vehicle INCLUDING the driver (2-8). Passengers = occupant_count - 1.
+            Must be a JSON integer token (3.0 is rejected).
         cost_sharing_method: { $ref: '#/components/schemas/CostSharingMethod' }
     AdvertisedPriceInput:
       type: object
@@ -346,11 +350,11 @@ components:
         occupancy:
           type: object
           additionalProperties: false
-          required: [passenger_count, cost_sharing_method, cost_sharing_divisor]
+          required: [occupant_count, cost_sharing_method, cost_sharing_divisor]
           properties:
-            passenger_count: { type: integer, minimum: 1, maximum: 8 }
+            occupant_count: { type: integer, minimum: 2, maximum: 8 }
             cost_sharing_method: { $ref: '#/components/schemas/CostSharingMethod' }
-            cost_sharing_divisor: { type: integer, minimum: 1, maximum: 9 }
+            cost_sharing_divisor: { type: integer, minimum: 1, maximum: 8 }
         advertised_price: { $ref: '#/components/schemas/AdvertisedPriceInput' }
 
     CalculationDetail:
@@ -573,7 +577,7 @@ components:
     PresentedEstimate:
       type: object
       additionalProperties: false
-      required: [energy_cost, trip_expenses, suggested_contribution, range_basis, contribution_by_passenger_count]
+      required: [energy_cost, trip_expenses, suggested_contribution, range_basis, contribution_by_occupant_count]
       properties:
         energy_cost: { $ref: '#/components/schemas/PresentedRange' }
         trip_expenses: { $ref: '#/components/schemas/PresentedRange' }
@@ -587,22 +591,20 @@ components:
             basis: { $ref: '#/components/schemas/ConsumptionBasis' }
             lower_pct: { $ref: '#/components/schemas/IntegerString' }
             upper_pct: { $ref: '#/components/schemas/IntegerString' }
-        contribution_by_passenger_count:
+        contribution_by_occupant_count:
           type: array
           description: |
-            Presented contribution for passenger_count 1..8 under the request's sharing method (ascending).
-            passenger_count EXCLUDES the driver; total occupants including the driver = passenger_count + 1,
-            and clients must label rows by total occupants (calculation-spec §8). The row range is pending the
-            occupancy decision in calculation-spec §13.2.
-          minItems: 8
-          maxItems: 8
+            Presented contribution for occupant_count 2..8 (INCLUDING the driver), ascending, under the
+            request's sharing method (calculation-spec §8).
+          minItems: 7
+          maxItems: 7
           items:
             type: object
             additionalProperties: false
-            required: [passenger_count, cost_sharing_divisor, suggested_contribution]
+            required: [occupant_count, cost_sharing_divisor, suggested_contribution]
             properties:
-              passenger_count: { type: integer, minimum: 1, maximum: 8 }
-              cost_sharing_divisor: { type: integer, minimum: 1, maximum: 9 }
+              occupant_count: { type: integer, minimum: 2, maximum: 8 }
+              cost_sharing_divisor: { type: integer, minimum: 1, maximum: 8 }
               suggested_contribution: { $ref: '#/components/schemas/PresentedRange' }
 
     Comparison:
@@ -717,15 +719,16 @@ components:
           required: [code, params]
           properties:
             code: { const: consumption_outside_typical_range }
-            params:
-              type: object
-              additionalProperties: false
-              required: [typical_min, typical_max, unit]
-              description: Typical range in the user's input consumption unit (min < max, 2 dp, rounded inward).
-              properties:
-                typical_min: { $ref: '#/components/schemas/DecimalString' }
-                typical_max: { $ref: '#/components/schemas/DecimalString' }
-                unit: { $ref: '#/components/schemas/ConsumptionUnit' }
+            params: { $ref: '#/components/schemas/TypicalRangeParams' }
+        - type: object
+          additionalProperties: false
+          required: [code, params]
+          description: |
+            Liquid-fuel official rating below the typical minimum (typical of plug-in hybrids, whose ratings
+            include electric driving). Explanatory only: does NOT cap confidence (calculation-spec §5.2).
+          properties:
+            code: { const: official_rating_below_typical_range }
+            params: { $ref: '#/components/schemas/TypicalRangeParams' }
         - type: object
           additionalProperties: false
           required: [code, params]
@@ -741,7 +744,16 @@ components:
         - allOf:
             - $ref: '#/components/schemas/NoteWithoutParams'
             - properties:
-                code: { enum: [zero_distance, energy_price_zero] }
+                code: { enum: [energy_price_zero] }
+    TypicalRangeParams:
+      type: object
+      additionalProperties: false
+      required: [typical_min, typical_max, unit]
+      description: Typical range in the user's input consumption unit (min < max, exactly 2 dp, rounded inward).
+      properties:
+        typical_min: { $ref: '#/components/schemas/DecimalString' }
+        typical_max: { $ref: '#/components/schemas/DecimalString' }
+        unit: { $ref: '#/components/schemas/ConsumptionUnit' }
 
     # ---------- reference data ----------
     ReferenceData:
@@ -802,12 +814,13 @@ components:
         bounds:
           type: object
           additionalProperties: false
-          required: [max_distance_km, passenger_count_min, passenger_count_max, max_additional_expenses,
+          description: Distance must be greater than 0 and at most max_distance_km.
+          required: [max_distance_km, occupant_count_min, occupant_count_max, max_additional_expenses,
                      max_energy_price, max_expense_amount, max_advertised_price]
           properties:
             max_distance_km: { $ref: '#/components/schemas/DecimalString' }
-            passenger_count_min: { type: integer }
-            passenger_count_max: { type: integer }
+            occupant_count_min: { type: integer, description: Including the driver }
+            occupant_count_max: { type: integer, description: Including the driver }
             max_additional_expenses: { type: integer }
             max_energy_price: { $ref: '#/components/schemas/DecimalString' }
             max_expense_amount: { $ref: '#/components/schemas/DecimalString' }

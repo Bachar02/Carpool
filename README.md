@@ -4,7 +4,8 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 
 ## Status
 
-**Milestone M0 (architecture, specifications, contracts):** approved in principle; numerical limits and the occupancy definition await product-owner approval. No application code exists yet. Nothing described in the documents below is implemented.
+- **M0 (architecture, specifications, contracts):** closed on 2026-12-03 ([resolution](docs/reviews/M0-review-resolution.md)).
+- **M1 (core domain and calculator):** implementation complete. Product-owner decisions are pending before M3 ([exit report](docs/reviews/M1-exit-report.md)). The backend evaluation engine and API (`POST /v1/evaluations`, `GET /v1/reference`, `GET /health`) and the frontend scaffold exist. The evaluation UI (M3) and provider lookups (M2) do not.
 
 ## Documents
 
@@ -17,12 +18,53 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 | [docs/architecture/risk-register.md](docs/architecture/risk-register.md) | Technical risks |
 | [docs/adr/](docs/adr/README.md) | Architecture decision records |
 | [docs/domain/calculation-spec.md](docs/domain/calculation-spec.md) | Formulas, rounding, edge cases, worked examples |
-| [contracts/openapi.yaml](contracts/openapi.yaml) | API contract (v1, draft) |
+| [contracts/openapi.yaml](contracts/openapi.yaml) | API contract (v1.0.0) |
 | [contracts/fixtures/](contracts/fixtures/README.md) | Canonical worked examples |
 | [docs/engineering/testing-and-integration.md](docs/engineering/testing-and-integration.md) | Testing conventions and workflow |
 | [docs/reviews/](docs/reviews/) | Independent review findings |
-| [docs/plans/M1-execution-plan.md](docs/plans/M1-execution-plan.md) | Proposed M1 plan (not started) |
+| [docs/plans/M1-execution-plan.md](docs/plans/M1-execution-plan.md) | Approved M1 plan |
+| [docs/data/](docs/data/) | Data provenance and provider research (Agent 4) |
 
 ## Setup
 
-Setup instructions will be added when the backend (M1) and frontend (M3) exist. Planned toolchain: Python 3.13 via uv, Node.js 22 LTS.
+Prerequisites: [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 for the project) and Node.js 22 LTS with npm. No accounts, keys or external services are needed.
+
+### Backend (`backend/`)
+
+```sh
+cd backend
+uv sync                                   # creates .venv with Python 3.13 and locked dependencies
+uv run python -m carpool_eval             # serves http://127.0.0.1:8000 (no access log)
+```
+
+Configuration is optional for local use; see [backend/.env.example](backend/.env.example). Invalid settings stop startup with an actionable message.
+
+Quality gates (run from `backend/` before every commit that touches backend code):
+
+```sh
+uv run ruff format --check
+uv run ruff check
+uv run mypy                               # strict, over src and tests
+uv run lint-imports                       # layer rules (ADR-0001)
+HYPOTHESIS_PROFILE=ci uv run coverage run -m pytest
+uv run coverage report --include="src/carpool_eval/domain/*" --fail-under=100
+uv run pip-audit
+```
+
+### Frontend (`frontend/`)
+
+```sh
+cd frontend
+npm ci
+npm run dev          # Vite on http://localhost:5173, proxying /api to the backend on :8000
+npm run dev:mock     # same UI against the fixture-replaying mock API (no backend)
+```
+
+Quality gates: `npm run check` runs typecheck, lint, tests, the API type drift check, the production build and the mock-marker scan of `dist/`. Run `npm audit --omit=dev` separately, because it needs the network. Details: [frontend/README.md](frontend/README.md).
+
+### Repository gates (from the repository root)
+
+```sh
+uvx detect-secrets@1.5.0 scan             # results must be empty; scans tracked files
+uvx openapi-spec-validator contracts/openapi.yaml
+```

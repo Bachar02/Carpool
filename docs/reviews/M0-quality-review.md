@@ -362,3 +362,122 @@ New-finding counts: **Critical 0, High 0, Medium 1** (Q-37), **Low 4** (Q-38 –
 - **No Critical or High findings are open.** All 38 fixtures still match an independent oracle exactly. Every number in the limits register, including the derived and inward-rounded values and the 490 000 000 000 maximum, was recomputed and agrees. D1–D9 are applied consistently across the spec, ADR-0006, the contract and the fixtures.
 - **M0 is ready for final product-owner approval** of the two remaining items: limits L1–L10/L12–L15, and the occupancy definition (§13.2). For the occupancy decision, Agent 1 should add option C and the precision notes above before the PO decides.
 - **M1 entry**, in addition to plan §2: add the Q-37 fixtures, and resolve Q-38 and Q-39(a) in the plan. Q-40 – Q-42 can be handled during M1.
+
+## Re-verification (round 4)
+
+**Reviewer:** Agent 5 (Quality, Reliability & Security). **Date:** 2026-12-03. **Scope:** decisions D10 (zero distance rejected), D11 (low official liquid ratings), D12 (occupancy option C), the new fixtures E23–E29, X17–X23 and R01, and the documentation changes in calculation-spec §5.1, §5.2, §5.4, §5.6, §7, §8, §11.2, §12, §13, §15, ADR-0006, `contracts/openapi.yaml` and the fixtures README. Every check below was run in this round. Agent 1's generator was not read or used.
+
+### Method (round 4)
+
+All scripts are in the session scratchpad qa folder. They use Python 3.9, pyyaml and jsonschema 4.17 (no installs, no network, no git).
+
+- `oracle4.py`: my round-3 oracle, changed only where the revised spec text changed. The changes are distance `0 < km ≤ 20 000`; `occupant_count` 2–8 including the driver; divisor `n` or `n − 1`; 7 table rows for occupants 2..8; §5.2 rule 1 and rule 2 in that order; the `zero_distance` warning removed; and no item validation after `too_many_items` (§5.4). Exact `Fraction` arithmetic throughout.
+- `verify_fixtures4.py`: full-JSON equality for 200 fixtures, error-set equality for 422 fixtures.
+- `contract_checks4.py`: ECMA-262 `$` semantics. It also rebuilds R01 independently from the spec and runs negative mutations.
+- `probes4.py`: boundary probes.
+- `mapping4.py`: Agent 1's claim 5. It runs my **round-3** oracle, which matched all v2/v3 fixtures in round 3, on the current requests translated back to `passenger_count = occupant_count − 1`.
+- `random4.py`: 3 000 seeded random requests; oracle4 against oracle3 under the same translation, plus invariants.
+
+### Results (round 4)
+
+| Check | Result |
+|---|---|
+| Fixture reproduction, 200 | **27 / 27 match** (full JSON equality) |
+| Fixture reproduction, 422 | **24 / 25 match.** **X22 does not match** (Q-43). |
+| R01 (`GET /v1/reference`) | The non-currency fields are **identical** to my independent reconstruction from spec §4, §5.1–§5.3, §5.6, §7 and §11.1. That covers 8 units × 4 inward-rounded bounds, bands, bounds including `occupant_count_min/max` = 2/8, the threshold of 31, and the default. The `expected_currencies_subset` minor units are correct (EUR 2, GBP 2, JPY 0, KWD 3, USD 2, XAF 0, XOF 0), and `excluded_currencies` equals the spec §5.5 list. All 32 displayed bounds convert back inside their canonical ranges (inward property holds). |
+| Leaf values compared | 4 930 (52 request fixtures) |
+| Contract | 47 component schemas meta-valid; 53 distinct `$ref`s, 0 unresolved. All 27 success requests and responses are valid. All 25 problem bodies are valid. The 422 requests that are schema-valid (E4, E6, X04–X08, X14, X15, X19) are all server-side rules, as expected. R01 is valid once `currencies` is replaced by the subset. As written, with the placeholder string, it is not valid, as the README states. |
+| Negative mutations | Rejected by the contract (11 of 12 on responses):<br>• 8 rows or 6 rows;<br>• a row with `occupant_count` 1 or divisor 0;<br>• the old key `contribution_by_passenger_count`;<br>• `inputs_used.occupancy.passenger_count`, or `occupant_count` 9;<br>• a `zero_distance` warning;<br>• the new warning without params;<br>• the new code used as a confidence factor.<br>Accepted: rows in descending order (Q-50).<br>On requests, `occupant_count` values 1, 9, 0, −1, `"3"`, `true` and `null`, and `passenger_count`, are all rejected. `3.0` is accepted by jsonschema (Q-35, unchanged). Distance `"0"` is schema-valid, which is correct because D10 is a server-side phase-2 rule. |
+| Structural invariants (all 27 success fixtures) | Each of the following holds in every fixture:<br>• `inputs_used.occupancy` = {request count, request method, correct divisor};<br>• rows are exactly 2..8;<br>• every row divisor follows §7;<br>• the step-8 divisor, the `cost_sharing_method` assumption divisor and `inputs_used` agree;<br>• the row for the requested count equals `estimate.suggested_contribution`;<br>• no `zero_distance` code appears. |
+| Spec §15 table vs fixtures | Energy cost, trip expenses, contribution, the presented contribution range and the confidence level agree for all 27 rows. Every stated occupant count and method agrees. |
+
+**Numerical boundaries (oracle4, independently of the fixtures):**
+
+| Probe | Result |
+|---|---|
+| L1 distance | `0` km, `0.000000` km and `0` mi give 422 `value_out_of_range` at `/trip/distance/value`. `0.000001` km is accepted. `20000` km is accepted; `20000.000001` km is rejected. `12427.42` mi is accepted; `12427.43` mi is rejected (agrees with §5.6). |
+| L10 occupants (both methods) | 1 and 9 give 422 `value_out_of_range` at `/occupancy/occupant_count`. 2 and 8 are accepted. Divisors: including driver 2→2 … 8→8; passengers only 2→1 … 8→7. Never 0. |
+| D11 at the inclusive bound | Official `2` and `2.000000` L/100 km: **no warning**, medium (the bound is inclusive, as intended). `1.999999`: `official_rating_below_typical_range` (2.00–25.00), no cap, medium. Inverse units: `50` km/L none, `50.000001` warns (4.00–50.00). `117.60` mpg_us none (canonical 2.00012), `117.61` warns (9.41–117.60). `141.24` mpg_imp none, `141.25` warns (11.30–141.24). |
+| D11 lower and upper edges | Official `0.5` L/100 km is accepted with the new warning; `0.499999` gives 422 (L2 still applies, see Q-44). Official `25` none; `25.000001` gives rule 2, `consumption_outside_typical_range`, capped at low. |
+| D11 scope | Measured or estimate 1.5 L/100 km → rule 2, low. Diesel and LPG official 1.5 → new warning (applies to every liquid type, as the interpretation note says). Electric official 7 kWh/100 km → rule 2, low (no electric counterpart). |
+| D11 × other rules | With official 1.5 and a 32-day-old price, the level is medium. Factors are `[consumption_official_rating, energy_price_stale]` and warnings are `[official_rating_below_typical_range, energy_price_stale]`. The stale cap cannot lower an official base, so there is no conflict. With a price of 0, the warnings are `[official_rating_below…, energy_price_zero]`. With measured 1.5 and stale, there are two cap factors and the level is low (matches E25's pattern). |
+
+**Answers to Agent 1's challenge on D11.** The interpretation is consistent with the spec text and the contract. The two typical-range warnings are mutually exclusive, so their relative order in §11.2 never matters. The new warning's position before `energy_price_stale` and `energy_price_zero` is well defined and verified. It interacts with the stale cap without conflict. What is missing is a product question, not a mechanical one: Q-44 (the hard minimum rejects some real official PHEV ratings) and Q-45 (the uncapped band can put a fair PHEV price "above range"). Q-46 and Q-47 are smaller gaps.
+
+**Agent 1's claim 5: confirmed.** For E1–E22 I ran my round-3 oracle on the current requests with `passenger_count = occupant_count − 1`, then compared the result with the current fixtures after removing `inputs_used.occupancy`, the table and the `cost_sharing_method` params:
+
+- **All 20 surviving success fixtures are identical**, including E20 under its new inputs.
+- The `cost_sharing_method` params are identical in all 20, and so are the divisors.
+- Old rows 1..7 equal new rows 2..8 (divisor and presented range) in all 20.
+
+My round-3 oracle reproduced every v2/v3 fixture exactly, so this confirms the claim:
+
+- 19 of the 21 prior success fixtures are unchanged.
+- E20 changed only because its old input (8 passengers, divisor 8, round-3 review) is no longer valid; it now uses 8 occupants, divisor 7.
+- E4 is now a 422.
+
+On 3 000 random requests:
+
+- 2 903 are identical to round-3 semantics under the translation.
+- The other 97 differ **only** by D11 (liquid, official, canonical < 2).
+- There are 0 other differences.
+- Invariants hold in all 3 000: the requested row equals the headline, the divisor follows §7, presented points never increase with occupants, and D11 cases are medium with no cap factor.
+
+**Residual-term grep** (`passenger_count`, `zero_distance`, `contribution_by_passenger`, plus wording variants, over all `*.md`, `*.yaml` and `*.json` outside `docs/reviews/`): no stale usage. The remaining hits are legitimate:
+
+- CLAUDE.md §6 and §14 and AGENT_TEAM ("handle zero-distance trips", now handled by rejection);
+- the D10 records in the spec, ADR-0006, the openapi description and the plan;
+- the E4 title;
+- PRODUCT_BRIEF "number of passengers, including whether the driver is counted", which D12 answers.
+
+Inside `docs/reviews/M0-review-resolution.md`, Q-10 and Q-29 still describe `passenger_count` and the 1–8 table without a "superseded by D12" note (Q-48).
+
+### Round-3 findings: status
+
+| ID | Status | Evidence |
+|---|---|---|
+| Q-37 | **Closed** | E23 (mpg_us, 9.41–117.60) and R01 carry the inward-rounded values; R01 also pins the `mi_per_kwh` bounds. The resolution doc still says "Planned" (Q-48). |
+| Q-38 | **Closed** | Resolution doc Q-29 now names Agent 1, before M1. |
+| Q-39 | **Closed** | Plan §6 lists `npm audit --omit=dev`, the secret scan, `openapi-spec-validator` and `coverage.py` (ADR-0008 at M1 start). |
+| Q-40 | **Closed** | `limits.py` added to the overview; L13 and L15 at the API layer (plan §4 step 8). |
+| Q-41 | **Closed** | §5.6 states exactly 2 dp; R01 uses exactly 2 dp everywhere (verified). |
+| Q-42 | **Accepted** | — |
+
+### New findings (round 4)
+
+| ID | Severity | Area | Finding | Evidence | Recommendation |
+|---|---|---|---|---|---|
+| Q-43 | **Medium** (fix before M1 entry) | fixtures | **X22's expected error set is incomplete and contradicts §5.4.** The request puts `provider_id` on **three** `user_entered` sources (distance, consumption and energy price), but `expected.errors` lists only `/trip/distance/source/provider_id`. §5.4 requires one error per pointer and **all** fields' errors, compared as a set. An implementation that follows the spec fails this normative fixture, and one that passes it violates the spec. The contract agrees with the spec: it rejects all three sources. | `x22-provider-field-on-user-source.json`; spec §5.4; `verify_fixtures4.py` (oracle: 3 errors); `contract_checks4.py` (3 schema errors) | Either expect all three `{pointer, unknown_field}` pairs, or keep the single expected error and remove `provider_id` from the consumption and energy-price sources. The second option keeps the fixture focused. Agent 5 re-runs the check afterwards. |
+| Q-44 | **Medium** (PO decision) | spec / product | **L2's hard minimum (0.5 L/100 km) can reject the very ratings D11 is meant to explain.** D11 exists because plug-in-hybrid official ratings fall below 2 L/100 km. To the reviewer's knowledge, some current long-range PHEVs carry WLTP combined ratings **below 0.5 L/100 km**. This is not verified in this session (no network). A user who types the official figure from the vehicle's documents then gets 422 `value_out_of_range`, with no explanation and no warning path. **Verified:** official `0.499999` L/100 km gives 422, and `0.5` gives the D11 warning. | spec §5.1, §5.6 L2, §5.2 rule 1; `probes4.py` | Agent 4 should check published official ratings (M2 research, or earlier if cheap) and bring the result to the PO. Options: lower the liquid hard minimum (for example to 0.1 L/100 km; the 490 000 000 000 output maximum is unaffected because it is driven by electric maxima); or keep 0.5 and have the UI explain the rejection and suggest switching to a measured or estimated value. Whichever option is chosen, add a fixture at the new minimum. |
+| Q-45 | **Medium** (PO confirmation) | product semantics | **With D11, a typical PHEV trip can be labelled `above_range` although the driver is probably below cost.** D11 keeps the `official_rating` band (−10 %/+20 %) and medium confidence. On a long trip with a depleted battery, real liquid consumption is typically several times the rating (reviewer domain knowledge, unverified). E24 (100 km, 1.5 L/100 km, 2 occupants) presents 1.2–1.7 and labels an advertised 2.00 `above_range`. At an illustrative 6 L/100 km, the same trip's equal share would be about 5.40. The warning code is present and the label is neutral, but the headline comparison points the wrong way. That conflicts with "the result must explain the price comparison without misleading the user" (CLAUDE.md §16) and the no-accusation rule (§6). | E24; spec §5.2, §10; ADR-0006 §17 | Ask the PO to confirm D11 with E24 as the concrete example. Options, all reversible: (a) keep, and require the client to show the D11 warning next to the comparison (spec §10.3); (b) widen the upper band when rule 1 applies; (c) return the comparison with an explicit caveat code. This is a pricing-semantics decision, so the PO decides (CLAUDE.md §10). |
+| Q-46 | Low | docs | The §5.2 "interpretation note (Agent 1, for product-owner confirmation)" is still worded as open, while §13.2 says "Open items: none". In particular, it is unconfirmed whether D11 should cover diesel and LPG ratings, which the implementation applies (verified). | spec §5.2, §13.2 | Record the PO's confirmation in §13.1 (D11 row) or list it in §13.2. Q-45 can be decided in the same exchange. |
+| Q-47 | Low | fixtures | D11 is pinned only by E24 (1.5 L/100 km, no other warnings). No fixture covers: the inclusive bound (official exactly 2 L/100 km, so no warning); D11 in an inverse unit (inward params, e.g. `50.000001` km/L → 4.00–50.00); or D11 combined with a stale price (factor `energy_price_stale` listed, level unchanged at medium, warning order). An implementation that caps D11 cases when they are stale, or uses `≤ 2`, would pass every current fixture. | `probes4.py` (expected values computed) | Add 1–2 fixtures, for example official 2 L/100 km, and official `50.000001` km/L with a 32-day-old price. Agent 5 can supply the expected bodies from `oracle4.py`. |
+| Q-48 | Low | docs | **Verification is documented before it happened.** M1 plan §2 items 2–3 say Agent 5 "re-verified them (review round 4)" and "verified them". These sentences were written before this round, and with Q-43 open they are not yet true. The resolution doc still shows Q-37 as "Planned" and describes the superseded `passenger_count` and 1–8 table (Q-10, Q-29) without a note. | plan §2; M0-review-resolution.md Q-10, Q-29, Q-37; CLAUDE.md §19 | Change the plan entries to "verified, except Q-43" until Q-43 is fixed. Add "superseded by D12" to Q-10 and Q-29, and close Q-37. |
+| Q-49 | Info | test | X12 depends on the raw JSON token `3.0`. A JavaScript consumer (Agent 2's mock server and component tests) that uses `JSON.parse` turns it into `3`, so the case cannot be replayed faithfully. jsonschema also accepts `3.0` (Q-35). | X12; testing doc §2 | State in the fixtures README that X12 is a backend-only raw-body test, or have JS consumers skip it. |
+| Q-50 | Info | contract | Some rules are not schema-enforced, by design: table rows in ascending order (a reversed table passes the schema), row divisor = f(occupant_count, method), and `occupant_count_min/max` in `ReferenceData` have no `minimum`/`maximum`. Testing doc §2 lists the first two as API assertions. Also, the contract and methodology stay at 1.0.0 although D10 changes semantics. openapi gives the pre-release rationale, but testing doc §5 step 3 still says `methodology_version` "is bumped if semantics changed". | `contract_checks4.py` mutations; openapi `PresentedEstimate`, `ReferenceData.bounds`; testing doc §5 | Acceptable. Optionally add a pre-release exception sentence to testing doc §5. |
+
+New-finding counts: **Critical 0, High 0, Medium 3** (Q-43, Q-44, Q-45), **Low 3** (Q-46 – Q-48), **Info 2** (Q-49, Q-50).
+
+### Verdict (round 4)
+
+- **No Critical or High findings remain open** (rounds 1–4).
+- D10, D11 and D12 are implemented consistently across the spec, ADR-0006, the contract, R01 and the fixtures. My independent oracle reproduces 27/27 success fixtures, R01 and 24/25 validation fixtures exactly. Agent 1's claim 5 is confirmed.
+- **Before M1 entry:** fix X22 (Q-43) and correct the plan's verification statements (Q-48). Agent 5 re-checks X22 afterwards; this is a one-fixture check.
+- **For the product owner** (non-blocking for M1 engine work, but should be settled before M3 presents results): Q-44 (hard minimum vs real PHEV ratings) and Q-45 (D11 comparison direction), with Q-46 recorded at the same time.
+- Q-47, Q-49 and Q-50 can be handled during M1.
+
+### Round 4 follow-up
+
+Run on 2026-12-03 with `oracle4.py`, `verify_fixtures4.py` and `contract_checks4.py` (session scratchpad qa folder). All checks below were run in this follow-up.
+
+| Item | Result |
+|---|---|
+| Q-43 (X22) | **Closed.** X22 now has `provider_id` only on `/trip/distance/source`. Oracle and fixture agree on exactly one error, `/trip/distance/source/provider_id` `unknown_field`. The contract reports one schema error, at the same source. |
+| Other files unchanged | **Confirmed by content, not by bytes.** I kept no hashes from the earlier check, so I cannot confirm the byte-identical md5 claim. Instead, all 55 files were re-verified. The 52 request fixtures that existed before match the oracle again with full JSON equality (error sets for 422s), and R01 still equals my independent reconstruction. The values are therefore the same as those verified earlier in round 4. |
+| E30 | **Matches** (full JSON equality). Official exactly 2 L/100 km: no warning; factors `[consumption_official_rating]`; medium; contribution 1.80, presented 1.6–2.2. Request and response are contract-valid. |
+| E31 | **Matches** (full JSON equality). Diesel 50.01 km/L official, price observed 2026-10-01 (63 days before the evaluation date). Warnings: `official_rating_below_typical_range` (4.00–50.00 `km_per_l`), then `energy_price_stale` (63). Factors: official base, then stale. Level medium. Request and response are contract-valid. |
+| Totals | 200: **29 / 29**; 422: **25 / 25**; R01 equal; 0 contract failures; occupancy/table/divisor invariants hold in all 29; spec §15 rows agree with all 29 success fixtures. |
+| Resolutions Q-43 – Q-50 | **Agree.**<br>• Q-43, Q-47: fixed (verified above).<br>• Q-46: §13.2 item 1 lists the D11 scope.<br>• Q-48: Q-37 is closed and Q-10/Q-29 carry the D12 supersession note. The plan's verification statements are now true.<br>• Q-49, Q-50: Info items, acceptance is reasonable. The fixtures README and testing doc §5 still carry no pre-release or X12 note. That is optional. |
+| Spec §13.2 | **Agree** that none of the three open confirmations blocks M0 closure. Each has a defined current rule that the fixtures pin (D11 scope: E24 and E31; L2 minimum: 0.5 L/100 km; comparison direction: E24). Changing any of them later is a reversible contract minor change with new fixtures. Q-44 and Q-45 should be decided before M3 presents results to users. |
+
+**No Critical or High findings remain open.** Open and awaiting product-owner confirmation, none blocking M0 closure: Medium Q-44 and Q-45, plus the D11 scope confirmation from Low Q-46 (tracked in §13.2).

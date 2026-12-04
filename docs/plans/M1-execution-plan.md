@@ -1,6 +1,6 @@
 # M1 Execution Plan — Core Domain and Calculator
 
-**Status:** PROPOSED — not started. M1 begins only after the product owner approves the numerical limits (calculation-spec §5.6), the occupancy definition (§13.2) and this plan.
+**Status:** APPROVED (product owner, 2026-12-03). Entry criteria met at M0 closure (§2). Backend calculation engine first; frontend integration follows the contract; no provider implementations.
 **Owner:** Agent 1. **Milestone lead:** Agent 3 (AGENT_TEAM §12).
 
 ## 1. Goal and scope
@@ -12,9 +12,11 @@ Deliver the authoritative, exactly computed evaluation engine behind `POST /v1/e
 
 ## 2. Entry criteria
 
-1. The product owner has approved the limits L1–L10 and L12–L15, the occupancy definition, and this plan.
-2. If the occupancy option changes behaviour (option A), Agent 1 updates the contract, spec and fixtures first, using the contract-change process, and Agent 5 re-verifies.
-3. Agent 1 adds the deferred fixtures under the contract-change process, and Agent 5 verifies them:
+All three were met on 2026-12-03:
+
+1. The product owner approved the limits L1–L15 (with D10 zero-distance rejection and D11 low official ratings), occupancy option C (D12), and this plan.
+2. Agent 1 updated the contract, spec and fixtures for option C (`occupant_count` 2–8 including the driver), and Agent 5 re-verified them (review round 4).
+3. Agent 1 added the deferred fixtures (E23–E31, X17–X23, R01), and Agent 5 verified them:
    - Q-29 precedence cases and Q-34 gaps;
    - an inward-rounding warning case, e.g. an mpg_us value just above the typical maximum (Q-37);
    - a full `GET /v1/reference` expected-response fixture (Q-37).
@@ -54,8 +56,8 @@ Each step is a short branch `m1/<area>` with local commits, Agent 5 review where
 
 | Layer | Owner | Gate |
 |---|---|---|
-| Domain unit and property (Hypothesis, derandomized in CI) | Agent 3 | 100 % branch coverage of `domain/`, measured with `coverage.py` (dev-only; justified in an ADR-0002 addendum at M1 start) |
-| **All contract fixtures** (38 now, plus M1 additions): full-response equality and 422 error-set equality | Agent 3 | 100 % pass |
+| Domain unit and property (Hypothesis, derandomized in CI) | Agent 3 | 100 % branch coverage of `domain/`, measured with `coverage.py` (dev-only; ADR-0002 is now Accepted, so this is recorded in a new ADR-0008 at M1 start) |
+| **All contract fixtures** (54 evaluation fixtures plus R01): full-response equality and 422 error-set equality | Agent 3 | 100 % pass |
 | Independent oracle on the fixtures plus generated and boundary inputs; must not import `carpool_eval.domain` | Agent 5 | 0 differences |
 | Contract conformance: response validation against `openapi.yaml` with ECMA full-match patterns, plus the non-schema rules (testing doc §2) | Agent 5 | 0 violations |
 | Security, privacy and logging tests (headers, no CORS, 413 including chunked bodies, no input values in logs) | Agent 3, verified by Agent 5 | pass |

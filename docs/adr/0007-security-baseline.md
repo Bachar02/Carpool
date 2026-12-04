@@ -1,6 +1,6 @@
 # ADR-0007 — Web and API security baseline
 
-**Status:** Proposed (M0, from Agent 5 review Q-15/Q-25); awaits final M0 approval.
+**Status:** Accepted (M0 closure, 2026-12-03; from Agent 5 review Q-15/Q-25).
 
 ## Context
 
