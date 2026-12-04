@@ -1,7 +1,8 @@
 """Composition root: load configuration and reference data, wire the application.
 
-``create_app`` is the only place that performs I/O at startup (reading the ISO 4217 table) and
-the only place that chooses the clock. Tests inject both.
+``create_app`` is the only place that performs I/O at startup (reading the ISO 4217 table and the
+lookup snapshots) and the only place that chooses the clock and the concrete adapters. Tests
+inject settings, clock, provider transport and timing.
 """
 
 from __future__ import annotations
@@ -11,14 +12,25 @@ import sys
 from datetime import datetime
 from typing import Final
 
+import httpx2
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from carpool_eval.adapters import photon, valhalla
+from carpool_eval.adapters.http import ProviderClient, Timing
+from carpool_eval.adapters.snapshots import (
+    SnapshotEnergyPrices,
+    SnapshotError,
+    SnapshotVehicleCatalog,
+)
+from carpool_eval.api.lookup_routes import LOOKUP_STATE_KEY
+from carpool_eval.api.lookup_routes import router as lookup_router
 from carpool_eval.api.middleware import REQUEST_LOGGER_NAME, SecurityMiddleware
 from carpool_eval.api.routes import SERVICE_STATE_KEY, problem_response, router
 from carpool_eval.application.evaluate_offer import Clock, EvaluationService, system_clock
-from carpool_eval.config import Settings, load_settings
+from carpool_eval.application.lookups import LookupService
+from carpool_eval.config import ConfigurationError, ProviderSettings, Settings, load_settings
 from carpool_eval.domain.currency_table import CurrencyTable, parse_currency_table
 
 _HTTP_CODES: Final = {
@@ -53,13 +65,59 @@ async def _http_exception_handler(request: Request, exc: Exception) -> Response:
     return response
 
 
-def create_app(*, settings: Settings | None = None, clock: Clock | None = None) -> FastAPI:
-    """Build the ASGI application. ``clock`` returns an aware UTC ``datetime``."""
+def build_lookups(
+    settings: Settings,
+    *,
+    clock: Clock,
+    transport: httpx2.AsyncBaseTransport | None,
+    timing: Timing,
+) -> LookupService:
+    def client(provider: ProviderSettings, max_bytes: int) -> ProviderClient:
+        return ProviderClient(
+            base_url=provider.base_url,
+            timeout=provider.timeout_seconds,
+            max_bytes=max_bytes,
+            timing=timing,
+            transport=transport,
+        )
+
+    try:
+        vehicles = SnapshotVehicleCatalog(settings.lookup_data_dir)
+        prices = SnapshotEnergyPrices(settings.lookup_data_dir)
+    except SnapshotError as exc:
+        raise ConfigurationError(f"Invalid lookup snapshot: {exc}") from None
+    places = routes = None
+    if settings.photon.enabled:
+        places = photon.PhotonPlaceSearch(client(settings.photon, photon.MAX_RESPONSE_BYTES))
+    if settings.valhalla.enabled:
+        routes = valhalla.ValhallaRouting(
+            client(settings.valhalla, valhalla.MAX_RESPONSE_BYTES), clock=clock, timing=timing
+        )
+    return LookupService(places=places, routes=routes, vehicles=vehicles, prices=prices)
+
+
+def create_app(
+    *,
+    settings: Settings | None = None,
+    clock: Clock | None = None,
+    provider_transport: httpx2.AsyncBaseTransport | None = None,
+    timing: Timing | None = None,
+) -> FastAPI:
+    """Build the ASGI application. ``clock`` returns an aware UTC ``datetime``.
+
+    ``provider_transport`` and ``timing`` replace the network and rate-limit waiting in tests.
+    """
     resolved = settings if settings is not None else load_settings()
     configure_logging(resolved)
     service = EvaluationService(
         currencies=load_currency_table(resolved),
         clock=clock if clock is not None else system_clock,
+    )
+    lookups = build_lookups(
+        resolved,
+        clock=clock if clock is not None else system_clock,
+        transport=provider_transport,
+        timing=timing if timing is not None else Timing(),
     )
     app = FastAPI(
         title="Carpool Price Evaluator API",
@@ -68,7 +126,9 @@ def create_app(*, settings: Settings | None = None, clock: Clock | None = None) 
         openapi_url=None,  # contracts/openapi.yaml is authoritative (ADR-0004)
     )
     setattr(app.state, SERVICE_STATE_KEY, service)
+    setattr(app.state, LOOKUP_STATE_KEY, lookups)
     app.include_router(router)
+    app.include_router(lookup_router)
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     # Unhandled exceptions are turned into a 500 problem by SecurityMiddleware, so the
     # response keeps the security headers (review Q-55).

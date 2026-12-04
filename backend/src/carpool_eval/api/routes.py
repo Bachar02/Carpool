@@ -49,7 +49,7 @@ def _service(request: Request) -> EvaluationService:
     return service
 
 
-def _is_json_content_type(value: str | None) -> bool:
+def is_json_content_type(value: str | None) -> bool:
     if value is None:
         return False
     media_type = value.split(";", 1)[0].strip().lower()
@@ -112,7 +112,7 @@ def _record_errors(request: Request, failure: ValidationFailure) -> None:
 
 @router.post("/v1/evaluations")
 async def evaluate_offer(request: Request) -> Response:
-    if not _is_json_content_type(request.headers.get("content-type")):
+    if not is_json_content_type(request.headers.get("content-type")):
         return problem_response(
             415, "unsupported_media_type", "Content-Type must be application/json."
         )

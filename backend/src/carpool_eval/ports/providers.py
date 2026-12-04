@@ -1,17 +1,14 @@
-"""Provider interfaces for M2 (M1 plan §8). Typed stubs only: no implementations exist.
+"""Provider interfaces for the lookups of ``contracts/lookups.openapi.yaml`` (ADR-0010).
 
-They fix the boundary before any provider work starts:
-
-* Adapters (``carpool_eval.adapters``, Agent 4) implement these protocols and translate
-  provider formats into these types. Provider-specific shapes never cross this boundary.
-* Lookups are separate M2 endpoints. ``POST /v1/evaluations`` never calls a port (ADR-0001);
-  the client copies a looked-up value into the evaluation request with ``source.kind = provider``.
-* A lookup can fail or be unavailable for a region. Every method returns a ``LookupFailure``
-  instead of raising for expected failures, so the caller can offer the manual fallback.
-* Values carry explicit units and currencies, and provenance (``provider_id``, ``retrieved_at``).
-
-Field-level details (for example route options, vehicle identifiers) are specified with the M2
-contract revision after Agent 4's provider research; these types may grow then.
+* Adapters (``carpool_eval.adapters``) implement these protocols and translate provider
+  formats into these types. Provider-specific shapes never cross this boundary.
+* ``POST /v1/evaluations`` never calls a port (ADR-0001); the client copies a looked-up value
+  into the evaluation request with ``source.kind = provider``.
+* Expected failures are returned as ``LookupFailure``, never raised, so the caller can offer
+  the manual fallback.
+* Physical and monetary values are decimal strings with explicit units and currencies.
+  ``geometry`` is the only floating-point data: it is for drawing and enters no calculation.
+* Place names and coordinates are never logged or persisted (ADR-0005, ADR-0010).
 """
 
 from __future__ import annotations
@@ -19,16 +16,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
-from fractions import Fraction
 from typing import Protocol
 
-from carpool_eval.domain.limits import ConsumptionBasis
-from carpool_eval.domain.units import ConsumptionUnit, DistanceUnit, EnergyType, EnergyUnit
+from carpool_eval.domain.units import ConsumptionUnit, EnergyType, EnergyUnit
 
 
 class LookupFailureReason(StrEnum):
     NOT_FOUND = "not_found"
-    UNSUPPORTED_REGION = "unsupported_region"
     TIMEOUT = "timeout"
     RATE_LIMITED = "rate_limited"
     UNAVAILABLE = "unavailable"
@@ -47,61 +41,173 @@ class Provenance:
 
 
 @dataclass(frozen=True, slots=True)
-class RouteQuery:
-    """Place names or coordinates as typed by the user. Never logged or persisted (ADR-0005)."""
+class Attribution:
+    text: str
+    url: str
 
-    origin: str
-    destination: str
+
+# ---------------------------------------------------------------- places
+
+
+class SearchLanguage(StrEnum):
+    DEFAULT = "default"
+    EN = "en"
+    FR = "fr"
+    DE = "de"
 
 
 @dataclass(frozen=True, slots=True)
-class RouteDistance:
-    value: Fraction
-    unit: DistanceUnit
+class Coordinate:
+    """WGS 84 degrees as decimal strings (at most 7 decimals)."""
+
+    lat: str
+    lon: str
+
+
+@dataclass(frozen=True, slots=True)
+class Place:
+    label: str
+    location: Coordinate
+    context: str | None = None
+    country_code: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PlaceResults:
+    places: tuple[Place, ...]
+    attribution: Attribution
+
+
+class PlaceSearchProvider(Protocol):
+    async def search(
+        self, query: str, language: SearchLanguage
+    ) -> PlaceResults | LookupFailure: ...
+
+
+# ---------------------------------------------------------------- routes
+
+
+class RouteVariant(StrEnum):
+    RECOMMENDED = "recommended"
+    ALTERNATIVE = "alternative"
+    AVOID_MOTORWAYS_TOLLS = "avoid_motorways_tolls"
+
+
+class RoadCategory(StrEnum):
+    MOTORWAY = "motorway"
+    MAJOR = "major"
+    LOCAL = "local"
+    OTHER = "other"
+
+
+@dataclass(frozen=True, slots=True)
+class RoadShare:
+    category: RoadCategory
+    distance_km: str
+    share_percent: str
+
+
+@dataclass(frozen=True, slots=True)
+class Elevation:
+    ascent_m: str
+    descent_m: str
+
+
+@dataclass(frozen=True, slots=True)
+class Route:
+    variant: RouteVariant
+    distance_km: str  # at most 3 decimals
+    duration_seconds: int  # modelled, without live traffic
+    geometry: tuple[tuple[float, float], ...]  # (longitude, latitude), simplified
+    road_breakdown: tuple[RoadShare, ...] | None = None
+    elevation: Elevation | None = None
+    has_toll: bool | None = None
+    has_ferry: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RouteResults:
+    routes: tuple[Route, ...]  # one to three; the first is the default
     provenance: Provenance
+    attribution: Attribution
+
+
+class RouteProvider(Protocol):
+    async def find_routes(
+        self, origin: Coordinate, destination: Coordinate
+    ) -> RouteResults | LookupFailure: ...
+
+
+# ---------------------------------------------------------------- reference snapshots
+
+
+class Powertrain(StrEnum):
+    PETROL = "petrol"
+    DIESEL = "diesel"
+    LPG = "lpg"
+    ELECTRIC = "electric"
+    HYBRID = "hybrid"
+    PLUG_IN_HYBRID = "plug_in_hybrid"
 
 
 @dataclass(frozen=True, slots=True)
-class VehicleQuery:
-    market: str  # ISO 3166-1 alpha-2 country code of the vehicle market
-    make: str
-    model: str
-    model_year: int | None
+class Market:
+    id: str
+    dataset_name: str
+    dataset_url: str
+    retrieved_on: date
 
 
 @dataclass(frozen=True, slots=True)
-class VehicleConsumption:
-    energy_type: EnergyType
-    value: Fraction
+class RatedConsumption:
+    """A combined official rating, in the unit the snapshot gives."""
+
+    value: str
     unit: ConsumptionUnit
-    basis: ConsumptionBasis
+
+
+@dataclass(frozen=True, slots=True)
+class VehicleVariant:
+    id: str
+    label: str
+    powertrain: Powertrain
     provenance: Provenance
+    model_year: int | None = None
+    energy_type: EnergyType | None = None
+    consumption: RatedConsumption | None = None
+
+
+class VehicleCatalog(Protocol):
+    """Local snapshot: lookups cannot fail; unknown names give an empty result."""
+
+    def markets(self) -> tuple[Market, ...]: ...
+
+    def makes(self, market: str) -> tuple[str, ...]: ...
+
+    def models(self, market: str, make: str) -> tuple[str, ...]: ...
+
+    def variants(self, market: str, make: str, model: str) -> tuple[VehicleVariant, ...]: ...
+
+
+class PriceKind(StrEnum):
+    NATIONAL_AVERAGE = "national_average"
+    REGULATED = "regulated"
 
 
 @dataclass(frozen=True, slots=True)
-class EnergyPriceQuery:
-    country: str  # ISO 3166-1 alpha-2
-    energy_type: EnergyType
-
-
-@dataclass(frozen=True, slots=True)
-class EnergyPrice:
-    amount: Fraction
+class PriceReference:
+    amount: str
     currency: str
     per_unit: EnergyUnit
     observed_on: date
+    kind: PriceKind
+    source_name: str
+    source_url: str
     provenance: Provenance
+    grade: str | None = None
 
 
-class RouteDistanceProvider(Protocol):
-    async def route_distance(self, query: RouteQuery) -> RouteDistance | LookupFailure: ...
-
-
-class VehicleConsumptionProvider(Protocol):
-    async def vehicle_consumption(
-        self, query: VehicleQuery
-    ) -> tuple[VehicleConsumption, ...] | LookupFailure: ...
-
-
-class EnergyPriceProvider(Protocol):
-    async def energy_price(self, query: EnergyPriceQuery) -> EnergyPrice | LookupFailure: ...
+class EnergyPriceCatalog(Protocol):
+    def prices(self, country: str, energy_type: EnergyType) -> tuple[PriceReference, ...]:
+        """In the snapshot's order (recommended grade first); empty when not covered."""
+        ...
