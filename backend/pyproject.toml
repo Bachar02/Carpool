@@ -1,0 +1,120 @@
+[project]
+name = "carpool-eval"
+version = "0.1.0"
+description = "Carpool price evaluator backend: exact, explainable trip-cost estimates (methodology v1)."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = { text = "Proprietary (TBD by product owner)" }
+dependencies = [
+    "fastapi>=0.115",
+    "pydantic>=2.9",
+    "uvicorn>=0.32",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/carpool_eval"]
+
+[tool.uv]
+package = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+xfail_strict = true
+filterwarnings = ["error"]
+
+# ---------------------------------------------------------------- coverage (ADR-0008)
+[tool.coverage.run]
+branch = true
+source = ["carpool_eval"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise AssertionError\\(\"unreachable",
+    "@overload",
+]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "N", "S", "C4", "SIM", "RET", "PTH", "PL",
+    "RUF", "DTZ", "T20", "ERA", "PIE", "TID", "FBT", "BLE", "TRY",
+]
+ignore = [
+    "PLR2004", # magic values: limits are named in domain/limits.py; tests compare literals
+    "TRY003",  # long messages in exceptions are fine for internal errors
+    "PLR0913", # explicit keyword-only signatures are preferred over parameter objects here
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR0915", "FBT", "PLR0912"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+mypy_path = "src"
+packages = ["carpool_eval", "tests"]
+explicit_package_bases = true
+
+# ---------------------------------------------------------------- import-linter (ADR-0001)
+[tool.importlinter]
+root_package = "carpool_eval"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers point inward"
+type = "layers"
+layers = [
+    "(carpool_eval.main)",
+    "carpool_eval.api",
+    "carpool_eval.application",
+    "carpool_eval.ports",
+    "carpool_eval.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain is pure: no frameworks, I/O or logging"
+type = "forbidden"
+source_modules = ["carpool_eval.domain"]
+forbidden_modules = [
+    "fastapi", "pydantic", "starlette", "httpx", "logging", "os", "pathlib", "io",
+    "socket", "random", "time", "carpool_eval.config", "carpool_eval.adapters",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Application and API never import concrete adapters"
+type = "forbidden"
+source_modules = ["carpool_eval.application", "carpool_eval.api", "carpool_eval.ports"]
+forbidden_modules = ["carpool_eval.adapters"]
+
+[dependency-groups]
+dev = [
+    "coverage[toml]>=7.18.0",
+    "httpx>=0.29.0",
+    "hypothesis>=6.170.28",
+    "import-linter>=2.17",
+    "jsonschema>=4.23",
+    "mypy>=2.4.1",
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "pyyaml>=6.0.4",
+    "ruff>=0.17.6",
+    "types-jsonschema>=4.26.0.20261006",
+    "types-pyyaml>=6.0.12.20261122",
+]

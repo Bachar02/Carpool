@@ -11,5 +11,6 @@
 | [0005](0005-privacy-and-logging.md) | Stateless evaluation, privacy and logging | Accepted (2026-12-03) |
 | [0006](0006-pricing-semantics.md) | Cost-sharing, comparison and presentation semantics | Accepted (2026-12-03) |
 | [0007](0007-security-baseline.md) | Web and API security baseline | Accepted (2026-12-03) |
+| [0008](0008-m1-development-tooling.md) | M1 development tooling additions | Accepted (2026-12-04) |
 
 Template: **Status · Context · Decision · Consequences · Alternatives considered**.
