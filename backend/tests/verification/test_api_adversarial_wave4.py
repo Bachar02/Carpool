@@ -25,7 +25,7 @@ from carpool_eval.main import create_app, fixed_clock
 from tests.verification.fixture_data import evaluation_fixtures
 
 NOW = dt.datetime(2026, 12, 3, 12, 0, 0, tzinfo=dt.UTC)
-SECRET = "SECRET-4b1e"
+SECRET = "SECRET-4b1e"  # pragma: allowlist secret - a log-leak marker, not a credential
 REQUEST_LOGGER = "carpool_eval.request"
 
 type Message = dict[str, Any]
