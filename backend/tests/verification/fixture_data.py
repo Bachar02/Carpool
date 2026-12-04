@@ -6,6 +6,7 @@ never modified.
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
 import json
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from typing import Any, Final
 REPOSITORY_ROOT: Final = Path(__file__).resolve().parents[3]
 FIXTURES_DIR: Final = REPOSITORY_ROOT / "contracts" / "fixtures" / "evaluations"
 OPENAPI_PATH: Final = REPOSITORY_ROOT / "contracts" / "openapi.yaml"
+ISO4217_PATH: Final = REPOSITORY_ROOT / "backend" / "data" / "iso4217.csv"  # Agent 4
 
 # Expected inventory (fixtures README): E01-E31 and X01-X23 are evaluation fixtures; R01 is the
 # reference-data fixture. A deleted or renamed fixture must fail the suite.
@@ -108,3 +110,25 @@ def reference_fixture() -> dict[str, Any]:
 
 def all_fixture_files() -> tuple[Path, ...]:
     return tuple(sorted(FIXTURES_DIR.glob("*.json")))
+
+
+@cache
+def iso4217_rows() -> tuple[tuple[str, str], ...]:
+    """``(code, minor_units text)`` for every data row of Agent 4's raw ISO 4217 table."""
+    with ISO4217_PATH.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    return tuple((row["code"], row["minor_units"]) for row in rows)
+
+
+@cache
+def supported_minor_units() -> MappingProxyType[str, int]:
+    """The supported-currency table per spec §5.5, derived independently of the backend:
+    the raw ISO table minus the spec's exclusion list. Rows without numeric minor units are
+    expected to be excluded already (checked in tests)."""
+    return MappingProxyType(
+        {
+            code: int(minor)
+            for code, minor in iso4217_rows()
+            if code not in EXCLUDED_CURRENCIES and minor.isdigit()
+        }
+    )

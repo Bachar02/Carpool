@@ -16,21 +16,32 @@ VERIFICATION_DIR = Path(__file__).resolve().parent
 CONTRACT_DIR = VERIFICATION_DIR.parent / "contract"
 
 
+# Black-box API test modules may use the composition seam and nothing else (wave 2 brief).
+BLACK_BOX_MODULES = frozenset({"test_differential_api.py", "test_api_adversarial.py"})
+SEAM_MODULES = frozenset({"carpool_eval.main", "carpool_eval.config"})
+
+
+def _imported_modules(path: Path) -> list[str]:
+    modules: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            modules += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            modules.append(node.module or "")
+    return modules
+
+
 @pytest.mark.parametrize(
     "path",
     sorted(VERIFICATION_DIR.glob("*.py")) + sorted(CONTRACT_DIR.glob("*.py")),
     ids=lambda path: path.name,
 )
 def test_verification_code_never_imports_the_application(path: Path) -> None:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            names = [node.module or ""]
-        else:
-            continue
-        assert not any(name.split(".")[0] == "carpool_eval" for name in names), path.name
+    application = [m for m in _imported_modules(path) if m.split(".")[0] == "carpool_eval"]
+    if path.name in BLACK_BOX_MODULES:
+        assert set(application) <= SEAM_MODULES, (path.name, application)
+    else:
+        assert application == [], (path.name, application)
 
 
 def test_oracle_has_no_binary_floating_point() -> None:

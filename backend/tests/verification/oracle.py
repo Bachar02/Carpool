@@ -104,9 +104,10 @@ RFC3339_DATE_TIME: Final = re.compile(
 
 
 def is_rfc3339_date_time(value: object) -> bool:
-    """RFC 3339 ``date-time`` (section 5.6), including calendar and clock validity.
+    """``retrieved_at`` as accepted by spec §5.4 (M1 clarification, review Q-52).
 
-    A leap second (``:60``) is syntactically allowed by RFC 3339; see finding Q-52.
+    Exactly ``YYYY-MM-DDTHH:MM:SS[.fraction](Z|+hh:mm|-hh:mm)``, ``T``/``Z`` in either case,
+    a real calendar date, hours 00-23, minutes 00-59 and seconds 00-59 (no leap second).
     """
     if not isinstance(value, str):
         return False
@@ -118,7 +119,7 @@ def is_rfc3339_date_time(value: object) -> bool:
         dt.date.fromisoformat(date_text)
     except ValueError:
         return False
-    if int(hour) > 23 or int(minute) > 59 or int(second) > 60:
+    if int(hour) > 23 or int(minute) > 59 or int(second) > 59:
         return False
     return offset_hour is None or (int(offset_hour) <= 23 and int(offset_minute) <= 59)
 
@@ -479,16 +480,14 @@ class _Validator:
                 if name not in source:
                     self._add(json_pointer(*path, name), "required")
         # M1 clarification of §5.4: a provider_id outside the contract pattern or length, or a
-        # retrieved_at that is not an RFC 3339 date-time, is invalid_type.
-        if kind == "provider" and "provider_id" in source:
+        # retrieved_at that is not an RFC 3339 date-time, is invalid_type. This is a per-field
+        # phase-1 check: it does not depend on ``kind`` being valid. On a user_entered source
+        # the field is unknown_field instead (added above, which wins for that pointer).
+        if "provider_id" in source:
             provider_id = source["provider_id"]
             if not isinstance(provider_id, str) or PROVIDER_ID.fullmatch(provider_id) is None:
                 self._add(json_pointer(*path, "provider_id"), "invalid_type")
-        if (
-            kind == "provider"
-            and "retrieved_at" in source
-            and not is_rfc3339_date_time(source["retrieved_at"])
-        ):
+        if "retrieved_at" in source and not is_rfc3339_date_time(source["retrieved_at"]):
             self._add(json_pointer(*path, "retrieved_at"), "invalid_type")
 
     def _date(self, value: object, path: tuple[str | int, ...]) -> dt.date | None:

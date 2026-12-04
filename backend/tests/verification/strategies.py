@@ -234,9 +234,25 @@ def observed_on_offsets() -> st.SearchStrategy[int]:
 
 
 # --------------------------------------------------------------------------- request parts
-def _rfc3339(instant: dt.datetime, *, fractional: bool) -> str:
-    text = spec.format_evaluated_at(instant)
-    return text[:-1] + ".123456Z" if fractional else text
+@st.composite
+def retrieved_at_values(draw: st.DrawFn, instant: dt.datetime) -> str:
+    """Accepted ``retrieved_at`` spellings (spec §5.4 Q-52): T/t, Z/z or a numeric offset,
+    optional fraction of any length."""
+    utc = instant.astimezone(dt.UTC)
+    offset_minutes = draw(st.sampled_from([0, 0, 60, -300, 330, 23 * 60 + 59, -(23 * 60 + 59)]))
+    local = utc + dt.timedelta(minutes=offset_minutes)
+    separator = draw(st.sampled_from(["T", "t"]))
+    fraction = draw(st.sampled_from(["", ".0", ".5", ".123456", ".123456789"]))
+    if offset_minutes == 0 and draw(st.booleans()):
+        suffix = draw(st.sampled_from(["Z", "z"]))
+    else:
+        sign = "-" if offset_minutes < 0 else "+"
+        hours, minutes = divmod(abs(offset_minutes), 60)
+        suffix = f"{sign}{hours:02d}:{minutes:02d}"
+    return (
+        f"{local.year:04d}-{local.month:02d}-{local.day:02d}{separator}"
+        f"{local.hour:02d}:{local.minute:02d}:{local.second:02d}{fraction}{suffix}"
+    )
 
 
 @st.composite
@@ -247,7 +263,7 @@ def sources(draw: st.DrawFn, evaluated_at: dt.datetime) -> JsonObject:
     return {
         "kind": "provider",
         "provider_id": draw(st.from_regex(r"[a-z0-9_.-]{1,64}", fullmatch=True)),
-        "retrieved_at": _rfc3339(retrieved, fractional=draw(st.booleans())),
+        "retrieved_at": draw(retrieved_at_values(retrieved)),
     }
 
 
@@ -661,12 +677,13 @@ _BAD_DATES: Final = (
     "2026-02-30", "2026-2-03", "20261203", "2026-12-03T00:00:00Z", "", "03/12/2026", "2026-13-01",
     "２０２６-１２-０３", "2026-W49-4",
 )  # fmt: skip
-# M1 clarification of spec §5.4: these are invalid_type. Leap seconds and a space separator are
-# deliberately absent (RFC 3339 allows or tolerates them; implementations differ, finding Q-52).
+# M1 clarifications of spec §5.4 (review Q-52): all of these are invalid_type, including a
+# leap second and a space instead of ``T``.
 _BAD_PROVIDER_IDS: Final = ("", "Mock_Router", "mock router", "mock/router", "x" * 65, "routé")
 _BAD_DATE_TIMES: Final = (
     "2026-12-03", "2026-02-30T00:00:00Z", "2026-12-03T24:00:00Z", "2026-12-03T12:00:00",
-    "2026-12-03T12:00Z", "yesterday", "", "2026-12-03T12:00:00+25:00", "1764763200",
+    "2026-12-03T12:00Z", "yesterday", "", "1764763200", "2026-12-03T23:59:60Z",
+    "2016-12-31T23:59:60Z", "2026-12-03 12:00:00Z", "2026-12-03T12:00:00.Z", "2026-12-03T12:00:00+0100",
 )  # fmt: skip
 _BAD_CURRENCIES: Final = ("XXX", "XAU", "XTS", "UYW", "ABC", "eur", "EU", "EURO", "", " EUR", "€")
 
