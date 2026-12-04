@@ -5,7 +5,7 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 ## Status
 
 - **M0 (architecture, specifications, contracts):** closed on 2026-12-03 ([resolution](docs/reviews/M0-review-resolution.md)).
-- **M1 (core domain and calculator):** in progress on local branch `m1/core`. The backend evaluation engine and API (`POST /v1/evaluations`, `GET /v1/reference`, `GET /health`) and the frontend scaffold exist. The evaluation UI (M3) and provider lookups (M2) do not.
+- **M1 (core domain and calculator):** implementation complete. Product-owner decisions are pending before M3 ([exit report](docs/reviews/M1-exit-report.md)). The backend evaluation engine and API (`POST /v1/evaluations`, `GET /v1/reference`, `GET /health`) and the frontend scaffold exist. The evaluation UI (M3) and provider lookups (M2) do not.
 
 ## Documents
 
@@ -60,7 +60,7 @@ npm run dev          # Vite on http://localhost:5173, proxying /api to the backe
 npm run dev:mock     # same UI against the fixture-replaying mock API (no backend)
 ```
 
-Quality gates: `npm run typecheck`, `npm run lint`, `npm test`, `npm run gen:api -- --check`, `npm run build`, `npm audit --omit=dev`. Details: [frontend/README.md](frontend/README.md).
+Quality gates: `npm run check` runs typecheck, lint, tests, the API type drift check, the production build and the mock-marker scan of `dist/`. Run `npm audit --omit=dev` separately, because it needs the network. Details: [frontend/README.md](frontend/README.md).
 
 ### Repository gates (from the repository root)
 
