@@ -190,7 +190,15 @@ export function EvaluationForm({
     (value: FormState[K]) => {
       // Keep the fields open while the user is typing, even once a server error clears.
       if (!vehicle.override) onVehicle({ ...vehicle, override: true });
-      onEdit((current) => ({ ...current, [key]: value, consumptionSource: undefined }), [key]);
+      onEdit(
+        (current) => ({
+          ...current,
+          [key]: value,
+          consumptionSource: undefined,
+          consumptionCleared: false,
+        }),
+        [key],
+      );
     };
   const setPrice = <K extends 'priceAmount' | 'priceCurrency' | 'pricePerUnit' | 'observedOn'>(
     key: K,
@@ -309,6 +317,13 @@ export function EvaluationForm({
               }}
               error={err.energyType}
             />
+            <div role="status">
+              {form.consumptionCleared ? (
+                <p className="callout callout--warning">
+                  <FormattedMessage id="form.consumption.cleared" />
+                </p>
+              ) : null}
+            </div>
             <TextField
               fieldKey="consumptionValue"
               label={<FormattedMessage id="form.consumption.label" />}

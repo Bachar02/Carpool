@@ -54,6 +54,7 @@
   "form.method.default": "Default",
 
   "form.section.expenses": "Other trip expenses",
+  "form.consumption.cleared": "The consumption you entered was cleared: its unit does not fit this fuel or energy. Enter it again and say where it comes from.",
   "form.price.cleared": "The price you typed was cleared: its unit does not fit this fuel or energy. Enter the price again.",
   "form.expenses.cleared": "The currency changed, so the expense amounts you typed were cleared. Amounts are not converted. Enter them again.",
   "form.expenses.summary": "Tolls, parking and ferries",

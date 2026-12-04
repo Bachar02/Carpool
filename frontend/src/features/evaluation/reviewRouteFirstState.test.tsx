@@ -31,6 +31,7 @@ const BASE = {
   advertisedAmount: '',
   advertisedCurrency: null,
   expenses: [],
+  consumptionValue: '',
 } as unknown as FormState;
 
 describe('reference price state', () => {
@@ -79,6 +80,35 @@ describe('reference price state', () => {
     const applied = applyPriceReference({ ...BASE, priceCurrency: 'USD', expenses }, REFERENCE);
     expect(applied.expenses).toEqual(expenses);
     expect(clearReferencePrice(applied).expenses).toEqual(expenses);
+  });
+
+  it('never rereads a typed consumption in another unit', () => {
+    const reference = {
+      energy_types: [
+        { energy_type: 'diesel', consumption_units: ['l_per_100km', 'mpg_us'], price_units: ['l'] },
+        { energy_type: 'electricity', consumption_units: ['kwh_per_100km'], price_units: ['kwh'] },
+      ],
+    } as unknown as ReferenceData;
+    const typed: FormState = {
+      ...BASE,
+      energyType: 'gasoline',
+      consumptionValue: '40',
+      consumptionUnit: 'mpg_us',
+      consumptionBasis: 'measured',
+    };
+    const kept = withEnergyType(typed, reference, 'diesel');
+    expect([kept.consumptionValue, kept.consumptionUnit, kept.consumptionBasis]).toEqual([
+      '40',
+      'mpg_us',
+      'measured',
+    ]);
+    const other = withEnergyType(typed, reference, 'electricity');
+    expect([other.consumptionValue, other.consumptionUnit, other.consumptionBasis]).toEqual([
+      '',
+      'kwh_per_100km',
+      null,
+    ]);
+    expect(other.consumptionCleared).toBe(true);
   });
 
   it('R10: never rereads a typed price in another unit', () => {

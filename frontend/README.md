@@ -152,7 +152,8 @@ choose one, otherwise the mock reports the ambiguity as a `mock_error`.
 - **No silent relabelling:** a cleared reference restores the previous currency and unit. When a
   reference (applied or cleared) changes the price currency, typed expense amounts are removed with
   a notice; if no currency was chosen, the card says they will be read in the new one. A typed price
-  whose unit does not fit a new energy type is removed with a notice. Choosing a currency in the
+  whose unit does not fit a new energy type is removed with a notice, and so is a typed consumption
+  (with its basis); units that stay valid are kept. Choosing a currency in the
   currency field relabels the expense rows, as their prefix shows.
 - **Reference age:** no age is computed on the client. Every reference shows its observation date
   prominently and says it may be outdated; the evaluation judges staleness.

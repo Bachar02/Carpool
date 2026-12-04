@@ -69,6 +69,8 @@ export interface FormState {
   consumptionSource: ProviderSource | undefined;
   /** No pre-selection: the basis changes the range and the confidence, so the user chooses. */
   consumptionBasis: ConsumptionBasis | null;
+  /** A typed consumption was removed because its unit does not fit the new energy type (shown). */
+  consumptionCleared: boolean;
   priceAmount: string;
   /** Empty until chosen or taken from a reference: a currency is never guessed. */
   priceCurrency: string;
@@ -123,6 +125,7 @@ export function createInitialFormState(reference: ReferenceData): FormState {
     consumptionUnit: options.consumptionUnits[0] ?? 'l_per_100km',
     consumptionSource: undefined,
     consumptionBasis: null,
+    consumptionCleared: false,
     priceAmount: '',
     priceCurrency: '',
     pricePerUnit: options.priceUnits[0] ?? 'l',
@@ -140,9 +143,8 @@ export function createInitialFormState(reference: ReferenceData): FormState {
 }
 
 /**
- * Changing the energy type resets the consumption unit to the first one valid for that type. The
- * price unit is kept if it is still valid; otherwise a typed price is removed, never reread in
- * another unit.
+ * Changing the energy type keeps each unit that is still valid. Otherwise the unit is reset and a
+ * typed consumption (with its basis) or price is removed, never reread in another unit.
  */
 export function withEnergyType(
   form: FormState,
@@ -153,14 +155,16 @@ export function withEnergyType(
   const options = energyTypeOptions(reference, energyType);
   // A looked-up price belongs to one energy type, and so does a looked-up consumption figure.
   const cleared = clearVariant(clearReferencePrice(form));
-  const next = {
-    ...cleared,
-    energyType,
-    consumptionUnit: options.consumptionUnits[0] ?? form.consumptionUnit,
-  };
-  if (options.priceUnits.includes(cleared.pricePerUnit)) return next;
-  const pricePerUnit = options.priceUnits[0] ?? cleared.pricePerUnit;
-  return cleared.priceAmount.trim() === ''
+  let next: FormState = { ...cleared, energyType };
+  if (!options.consumptionUnits.includes(cleared.consumptionUnit)) {
+    next.consumptionUnit = options.consumptionUnits[0] ?? cleared.consumptionUnit;
+    if (cleared.consumptionValue.trim() !== '') {
+      next = { ...next, consumptionValue: '', consumptionBasis: null, consumptionCleared: true };
+    }
+  }
+  if (options.priceUnits.includes(next.pricePerUnit)) return next;
+  const pricePerUnit = options.priceUnits[0] ?? next.pricePerUnit;
+  return next.priceAmount.trim() === ''
     ? { ...next, pricePerUnit }
     : { ...next, pricePerUnit, priceAmount: '', observedOn: '', priceCleared: true };
 }
@@ -275,6 +279,7 @@ export function applyVariant(
     consumptionValue: '',
     consumptionSource: undefined,
     consumptionBasis: null,
+    consumptionCleared: false,
   };
   const rating = variant.energy_type === undefined ? undefined : variant.consumption;
   const unit = energyTypeOptions(reference, base.energyType).consumptionUnits.find(
@@ -283,6 +288,7 @@ export function applyVariant(
   if (rating === undefined || unit === undefined) return empty;
   return {
     ...base,
+    consumptionCleared: false,
     consumptionValue: rating.value,
     consumptionUnit: unit,
     consumptionBasis: 'official_rating',
