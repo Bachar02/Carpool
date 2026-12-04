@@ -1,0 +1,255 @@
+openapi: 3.1.0
+info:
+  title: Carpool Price Evaluator - lookup API
+  version: 0.1.0
+  summary: Place search, routes, vehicles and energy-price references. Separate from evaluation.
+  description: |
+    Pre-release. Lookups only suggest inputs. The client copies a looked-up value into
+    POST /v1/evaluations (openapi.yaml, unchanged), with source.kind = provider where the user did
+    not edit it. Conventions follow openapi.yaml: decimals are strings, strict validation, RFC 9457
+    problems, 16 KiB body limit, same security headers. Place names and coordinates are only sent in
+    POST bodies (ADR-0005) and never logged, including outbound provider URLs (ADR-0010).
+  license: { name: Proprietary (TBD by product owner), identifier: LicenseRef-TBD }
+servers: [{ url: /api }]
+paths:
+  /v1/places/search:
+    post:
+      operationId: searchPlaces
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [query]
+              properties:
+                query: { type: string, minLength: 3, maxLength: 120 }
+                language: { type: string, enum: [default, en, fr, de], default: default }
+      responses:
+        '200':
+          description: Up to 6 places, best first. Empty when nothing matches.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [places, attribution]
+                properties:
+                  places: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/Place' } }
+                  attribution: { $ref: '#/components/schemas/Attribution' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/routes:
+    post:
+      operationId: findRoutes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [origin, destination]
+              properties:
+                origin: { $ref: '#/components/schemas/Coordinate' }
+                destination: { $ref: '#/components/schemas/Coordinate' }
+      responses:
+        '200':
+          description: |
+            One to three routes. The first is the default. An extra route avoiding motorways and
+            tolls is included when it differs; providers often return no other alternative.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [routes, provenance, attribution]
+                properties:
+                  routes: { type: array, minItems: 1, maxItems: 3, items: { $ref: '#/components/schemas/Route' } }
+                  provenance: { $ref: '#/components/schemas/Provenance' }
+                  attribution: { $ref: '#/components/schemas/Attribution' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/vehicles:
+    get:
+      operationId: browseVehicles
+      description: |
+        Progressive selection from a committed snapshot. With no query: markets. With market: makes.
+        With market+make: models. With market+make+model: variants. A parameter without its parents
+        is 422.
+      parameters:
+        - { in: query, name: market, schema: { type: string, maxLength: 8 } }
+        - { in: query, name: make, schema: { type: string, maxLength: 60 } }
+        - { in: query, name: model, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: Exactly one of markets, makes, models or variants is present.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  markets: { type: array, items: { $ref: '#/components/schemas/Market' } }
+                  makes: { type: array, items: { type: string } }
+                  models: { type: array, items: { type: string } }
+                  variants: { type: array, items: { $ref: '#/components/schemas/Variant' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/energy-prices:
+    get:
+      operationId: getEnergyPrices
+      parameters:
+        - { in: query, name: country, required: true, schema: { type: string, pattern: '^[A-Z]{2}$' } }
+        - { in: query, name: energy_type, required: true, schema: { type: string, enum: [gasoline, diesel, lpg, electricity] } }
+      responses:
+        '200':
+          description: Dated reference prices for the country. Empty when not covered.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [prices]
+                properties:
+                  prices: { type: array, items: { $ref: '#/components/schemas/PriceReference' } }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  responses:
+    Problem:
+      description: |
+        422 validation_failed (with errors, as openapi.yaml); 404 no_route; 502 provider_unavailable;
+        504 provider_timeout; 429 rate_limited; plus the generic codes of openapi.yaml.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [type, title, status, code]
+            properties:
+              type: { type: string }
+              title: { type: string }
+              status: { type: integer }
+              detail: { type: string }
+              code:
+                type: string
+                enum: [malformed_request, payload_too_large, unsupported_media_type, validation_failed,
+                       rate_limited, not_found, method_not_allowed, internal_error, no_route,
+                       provider_unavailable, provider_timeout]
+              errors:
+                type: array
+                items:
+                  type: object
+                  required: [pointer, code]
+                  properties: { pointer: { type: string }, code: { type: string } }
+  schemas:
+    Coordinate:
+      type: object
+      additionalProperties: false
+      required: [lat, lon]
+      properties:
+        lat: { type: string, pattern: '^-?(0|[1-9][0-9]?)(\.[0-9]{1,7})?$', description: -90 to 90 }
+        lon: { type: string, pattern: '^-?(0|[1-9][0-9]{0,2})(\.[0-9]{1,7})?$', description: -180 to 180 }
+    Place:
+      type: object
+      additionalProperties: false
+      required: [label, location]
+      properties:
+        label: { type: string }
+        context: { type: string, description: Region and country for disambiguation }
+        country_code: { type: string, pattern: '^[A-Z]{2}$' }
+        location: { $ref: '#/components/schemas/Coordinate' }
+    Route:
+      type: object
+      additionalProperties: false
+      required: [id, variant, distance, duration_seconds, geometry]
+      properties:
+        id: { type: string }
+        variant: { type: string, enum: [recommended, alternative, avoid_motorways_tolls] }
+        distance:
+          type: object
+          additionalProperties: false
+          required: [value, unit]
+          properties:
+            value: { type: string, description: At most 3 decimals; fits openapi.yaml DecimalString }
+            unit: { type: string, const: km }
+        duration_seconds: { type: integer, minimum: 0, description: Modelled, without live traffic }
+        geometry:
+          type: array
+          maxItems: 2000
+          description: '[longitude, latitude] pairs, simplified, for drawing only'
+          items: { type: array, items: { type: number }, minItems: 2, maxItems: 2 }
+        road_breakdown:
+          type: array
+          description: Omitted when unavailable. Informational; it does not change any calculation.
+          items:
+            type: object
+            additionalProperties: false
+            required: [category, distance_km, share_percent]
+            properties:
+              category: { type: string, enum: [motorway, major, local, other] }
+              distance_km: { type: string }
+              share_percent: { type: string }
+        elevation:
+          type: object
+          additionalProperties: false
+          required: [ascent_m, descent_m]
+          properties: { ascent_m: { type: string }, descent_m: { type: string } }
+        has_toll: { type: boolean, description: Omitted when unknown. No toll price is available. }
+        has_ferry: { type: boolean }
+    Provenance:
+      type: object
+      additionalProperties: false
+      required: [provider_id, retrieved_at]
+      properties:
+        provider_id: { type: string, pattern: '^[a-z0-9_.-]+$' }
+        retrieved_at: { type: string, format: date-time }
+    Attribution:
+      type: object
+      additionalProperties: false
+      required: [text, url]
+      properties: { text: { type: string }, url: { type: string } }
+    Market:
+      type: object
+      additionalProperties: false
+      required: [id, dataset_name, dataset_url, retrieved_on]
+      properties:
+        id: { type: string, description: e.g. us, fr }
+        dataset_name: { type: string }
+        dataset_url: { type: string }
+        retrieved_on: { type: string, format: date }
+    Variant:
+      type: object
+      additionalProperties: false
+      required: [id, label, powertrain, provenance]
+      properties:
+        id: { type: string }
+        label: { type: string, description: Engine, transmission and year as the dataset gives them }
+        model_year: { type: integer }
+        powertrain: { type: string, enum: [petrol, diesel, lpg, electric, hybrid, plug_in_hybrid] }
+        energy_type:
+          type: string
+          enum: [gasoline, diesel, lpg, electricity]
+          description: Omitted when the evaluator cannot represent the vehicle's energy.
+        consumption:
+          type: object
+          additionalProperties: false
+          required: [value, unit, basis]
+          description: Combined rating. Omitted when the dataset has none usable.
+          properties:
+            value: { type: string }
+            unit: { type: string, description: A ConsumptionUnit of openapi.yaml }
+            basis: { type: string, const: official_rating }
+        provenance: { $ref: '#/components/schemas/Provenance' }
+    PriceReference:
+      type: object
+      additionalProperties: false
+      required: [amount, currency, per_unit, observed_on, kind, source_name, source_url, provider_id, retrieved_at]
+      properties:
+        amount: { type: string }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        per_unit: { type: string, enum: [l, gal_us, gal_imp, kwh] }
+        observed_on: { type: string, format: date }
+        kind: { type: string, enum: [national_average, regulated] }
+        grade: { type: string }
+        source_name: { type: string }
+        source_url: { type: string }
+        provider_id: { type: string }
+        retrieved_at: { type: string, format: date-time }
