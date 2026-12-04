@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Iterator
@@ -11,7 +12,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from carpool_eval.api.middleware import MAX_BODY_BYTES, REQUEST_LOGGER_NAME
+from carpool_eval.api.middleware import MAX_BODY_BYTES, REQUEST_LOGGER_NAME, SecurityMiddleware
 from carpool_eval.config import load_settings
 from carpool_eval.main import create_app, fixed_clock
 from tests.api.conftest import base_request, post_json
@@ -261,3 +262,41 @@ def test_unmatched_route_is_logged_without_path(request_log: pytest.LogCaptureFi
     records = _records(request_log)
     assert records[-1]["route"] == "unmatched"
     assert "Berlin" not in request_log.records[-1].getMessage()
+
+
+def test_lifespan_passes_through_middleware() -> None:
+    app = create_app(settings=load_settings({"CARPOOL_ENV": "test"}))
+    with TestClient(app) as client:  # runs the ASGI lifespan protocol
+        assert client.get("/health").status_code == 200
+
+
+async def _drive(scope_headers: list[tuple[bytes, bytes]], body: bytes) -> list[dict[str, Any]]:
+    sent: list[dict[str, Any]] = []
+    called = False
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        nonlocal called
+        called = True
+        await receive()
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    messages = [{"type": "http.request", "body": body, "more_body": False}]
+
+    async def receive() -> dict[str, Any]:
+        return messages.pop(0) if messages else {"type": "http.disconnect"}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "headers": scope_headers}
+    await SecurityMiddleware(app)(scope, receive, send)
+    return sent
+
+
+@pytest.mark.parametrize("length", [b"abc", b"-1"])
+def test_unparseable_content_length_uses_streaming_limit(length: bytes) -> None:
+    small = asyncio.run(_drive([(b"content-length", length)], b"{}"))
+    assert small[0]["status"] == 204
+    big = asyncio.run(_drive([(b"content-length", length)], b" " * (MAX_BODY_BYTES + 1)))
+    assert big[0]["status"] == 413

@@ -4,7 +4,7 @@
 **Owner:** Agent 3 (Backend/Domain) is accountable from M1. Agent 1 drafted it in M0. Changes that affect the contract need Agent 1. Changes to pricing semantics need the product owner. Agent 5 verifies independently.
 **Contract:** [contracts/openapi.yaml](../../contracts/openapi.yaml). **Fixtures:** [contracts/fixtures/evaluations/](../../contracts/fixtures/evaluations/), the normative examples (§15).
 
-This document is the authoritative definition of how an evaluation is calculated. Nothing described here is implemented yet.
+This document is the authoritative definition of how an evaluation is calculated. It is implemented in M1 by `backend/src/carpool_eval/domain/` (see the M1 exit report for verification status).
 
 ---
 
@@ -172,6 +172,13 @@ Additional precedence rules (review Q-29):
 - `null` is never accepted. To leave out an optional field, omit it. `null` gives `invalid_type`.
 - `provider_id` or `retrieved_at` on a `user_entered` source gives `unknown_field` at that property's pointer.
 - When `too_many_items` fires, the array's items are not validated. Only the array error is reported.
+
+M1 clarifications (Agent 3, 2026-12-04). These cover cases the rules above left open. They change no contract schema, fixture or calculation, and are pinned by API tests:
+
+- A value of the wrong JSON type where an enum string is expected (e.g. `5` for a unit) is `invalid_type`. A string that is not a known value stays `unsupported_value`.
+- A `provider_id` that does not match the contract pattern or length, or a `retrieved_at` that is not an RFC 3339 date-time, is `invalid_type` (consistent with malformed dates).
+- A body that is not strict JSON gives HTTP 400 `malformed_request`: invalid UTF-8, duplicate object keys, `NaN`/`Infinity`, nesting too deep to parse, or a top level that is not an object.
+- The name of an unknown field appears in its pointer (RFC 6901-escaped); its value never does.
 
 Rules:
 
