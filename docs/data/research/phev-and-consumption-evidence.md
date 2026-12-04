@@ -26,7 +26,10 @@ Labels used below:
 | S10 | US EPA/DOE fueleconomy.gov vehicle dataset `vehicles.csv.zip` (vehicle data labelled "Updated: Friday November 20 2026"). <https://www.fueleconomy.gov/feg/epadata/vehicles.csv.zip>. Field definitions: <https://www.fueleconomy.gov/feg/ws/index.shtml> | retrieved; analysed locally |
 | S11 | ICCT, *real-world CO2 emission values vehicles Europe* (Jun 2026). <https://theicct.org/publication/real-world-co2-emission-values-vehicles-europe-jun26/> | HTTP 403. [snippet] only |
 | S12 | ICCT blog by P. Mock, "What 3 years of driving an electric car taught me…" (July 2024) | [snippet] only |
-| — | EEA CO2 monitoring dataset (Discodata SQL endpoint and catalogue) | **not retrieved**: the EEA services returned HTTP 503 ("Temporary disruption") on 2026-12-04 |
+| — | EEA CO2 monitoring dataset (Discodata SQL endpoint and catalogue) | **not retrieved**: the EEA services returned HTTP 503 ("Temporary disruption") on 2026-12-04; retried later the same day, still 503 (see §1a) |
+| S13 | ADEME, *Car Labelling* open dataset (French-market new cars), CSV `ADEME-CarLabelling.csv`, 3,604 rows, data updated 2026-11-15. Metadata: <https://data.ademe.fr/data-fair/api/v1/datasets/ademe-car-labelling>. CSV: <https://data.ademe.fr/data-fair/api/v1/datasets/ademe-car-labelling/raw>. Catalogue: <https://www.data.gouv.fr/datasets/ademe-car-labelling>. Data lexicon (2021-03 .docx) linked from the metadata. | retrieved 2026-12-04; MD5 `6f7902273fec24728f2c58d3d69a5394` matches the published metadata; analysed locally |
+| S14 | EEA legal notice (copyright and re-use), "Modified 02 Jul 2026". <https://www.eea.europa.eu/en/legal-notice> | retrieved 2026-12-04 |
+| S15 | data.europa.eu metadata records for the EEA datasets *Monitoring of CO2 emissions from passenger cars, 2024 - Final* (id `5018ec17-2348-4c92-8761-6f2377bbd1c0`, issued 2026-07-30) and *2021 Final* (id `0172c621-9e03-4756-ac5f-47cc3e241201`). API: `https://data.europa.eu/api/hub/search/datasets/<id>` | retrieved 2026-12-04 (metadata only; data files are on the unreachable EEA hosts) |
 
 ## 1. Q-44: do official PHEV ratings fall below 0.5 L/100 km (hard minimum L2)?
 
@@ -75,6 +78,62 @@ Labels used below:
 | A. Keep L2 at 0.5 L/100 km | Every official value found is accepted, assuming the bound is inclusive as spec §5.1 reads ("0.5–100"). A hypothetical 0.4 rating gives a hard 422, which blocks the user. They can still enter a measured value or an estimate. |
 | B. Lower L2 (e.g. to 0.1 or 0.2 L/100 km) | No real rating would be rejected. The typo guard weakens slightly: mpg typed as L/100 km is unaffected, but entries such as 0.3 meant as 3 would pass, with only the D11 warning. Methodology version bump; fixtures E-series and L2 derived bounds change. |
 | C. Add a powertrain field (`phev`) or ask for the WLTP "battery empty" figure | Addresses Q-44, Q-45 and the D11 scope together. EU sources publish a battery-empty (charge-sustaining) value next to the weighted one (S5/S6: 6.9–7.1 l/100 km; S7: 7.6). This adds a UX input and contract changes, so it belongs in M3 or later. |
+
+## 1a. Q-44 follow-up (M2 preparation, 2026-12-04)
+
+Requested by review finding Q-84 ("Agent 4 runs the EEA minimum query in M2"). Anonymous, free, read-only access only.
+
+### EEA retry: still unreachable
+
+| Endpoint (2026-12-04) | Result |
+|---|---|
+| `https://discodata.eea.europa.eu/sql?query=SELECT TOP 1 * FROM [CO2Emission].[latest].[co2cars_2025Pv31]…` | HTTP 503, page title "Temporary disruption to European Environment Agency online services" |
+| `https://discodata.eea.europa.eu/`, `https://sdi.eea.europa.eu/catalogue/…`, `https://sdi.eea.europa.eu/webdav/datastore/public/` | HTTP 503 |
+| `https://www.eea.europa.eu/en/datahub/datahubitem-view/fa8b1229-…`, `https://co2cars.apps.eea.europa.eu/` | no response (timeout) |
+| `https://www.eea.europa.eu/en/legal-notice` | 200 (S14) |
+| data.europa.eu metadata API | 200 (S15); records carry no download distribution and no licence field |
+
+**Result: the fleet-wide EEA query is still not done.** It stays open for M2.
+
+What was established without the data:
+
+- **Licence [retrieved, S14]:** the EEA legal notice says EEA materials "are published under the CC-BY license" and "may be re-used without prior permission, free of charge, for commercial or non-commercial purposes, provided that the EEA is always acknowledged as the original source … and that the original meaning or message of the content is not distorted". It adds: "The re-use of certain data may be subject to different conditions", and the permissions "do not apply to content supplied by third parties". [unverified] Whether the CO2-cars dataset (reported by Member States) carries item-specific conditions could not be checked, because its EEA page was unreachable.
+- **Fields [retrieved, S15]:** the 2024 Final description lists "specific emissions of CO2 (WLTP protocol) … fuel type and mode, eco-innovations and electricity consumption". It does **not** list a fuel-consumption field. [unverified] Whether a WLTP fuel-consumption column exists in the table therefore remains open. If it does not, a PHEV query would have to use CO2 (g/km) as a proxy.
+
+### Alternative evidence: ADEME Car Labelling (France), retrieved and analysed
+
+S13 is an official open dataset, **Licence Ouverte / Open Licence** (Etalab) [retrieved]. It lists new cars on sale in France, with `Energie`, combined consumption minimum/maximum (`Conso vitesse mixte Min/Max`), electric consumption and electric range.
+
+- Energy codes [retrieved]: `ELEC+ESSENC HR` 174 rows and `ELEC+GAZOLE HR` 1 row. "HR" = *hybride rechargeable* (PHEV); "HNR" = non-rechargeable hybrid. [inference] The meaning comes from standard French usage; the lexicon does not define the codes.
+- Units are **not stated** in the lexicon [retrieved]. [inference] From magnitudes: L/100 km for combined consumption, Wh/km for electric consumption (129–242), km for range (44–93).
+- [inference] The combined figures are the weighted (utility-factor) WLTP values: they sit at 0.6–3.1 alongside an electricity figure. The dataset does not label them as weighted, and it does not state the homologation rule set (pre-2025 or Euro 6e-bis) per row.
+
+**Results** (PHEV rows; Agent 4's own aggregation of S13):
+
+| Measure | `Conso vitesse mixte Min` | `Conso vitesse mixte Max` |
+|---|---|---|
+| Rows with a value | 158 (17 blank) | 175 |
+| Minimum | **0.61** | 0.861 |
+| 5th percentile | 0.90 | 1.12 |
+| Median | 1.505 | 1.98 |
+| 95th percentile | 2.5 | 3.1 |
+| Maximum | 2.6 | 3.1 |
+
+Distribution of the `Min` column (158 rows): < 0.5: **0**; exactly 0.5: **0**; 0.5–< 1.0: 15; 1.0–< 1.5: 52; 1.5–< 2.0: 65; 2.0–< 2.5: 18; 2.5–< 3.0: 8. So **132 of 158 rows (84 %) are below 2.0 L/100 km**, the D11 threshold.
+
+- Lowest rows: BMW 225e xDrive Active Tourer 0.61–0.861 (range 80–93 km); Kia Niro PHEV 0.82–1.013; Ford Kuga PHEV 0.90–1.30.
+- The 175 rows are 55 distinct (make, description, min, max) combinations across 14 brands. Rows repeat per version or trim, so the counts are **not** sales-weighted or model-weighted.
+- Non-PHEV liquid-fuel rows (petrol, diesel, non-plug-in hybrids, E85, LPG): lowest combined value **3.757**; none below 3.0. This supports the D11 scope finding that a rating below 2 L/100 km is effectively always a PHEV or range extender.
+
+### What this does and does not show
+
+- **Supports keeping L2 = 0.5 inclusive (Q-84, option A):** no rating at or below 0.5 in the current French catalogue. Lowest 0.61.
+- **Confirms the scale of R-16 / Q-80:** most current PHEV ratings on sale in France (84 % of rows) sit below 2.0 and would trigger D11. Most of the rest sit in the 2.0–3.1 band that Q-81 identifies as unwarned.
+- **Not proof of absence of sub-0.5 ratings.** This is one market's current catalogue (about 55 variants), not the EU registration population. Earlier ratings of exactly 0.5 (S4, S7) are absent from it. The EEA query remains the systematic check.
+
+### Next step
+
+Re-run the EEA query when `discodata.eea.europa.eu` responds. First confirm the table name and whether a fuel-consumption column exists. Suggested aggregate (no row download): for the plug-in-hybrid value of the fuel-mode field (column names to be confirmed from the table definition), count and min of the WLTP fuel-consumption field (or of WLTP CO2 g/km if absent) by 0.1 L bins from 0 to 3. Record the dataset-specific licence from the dataset page.
 
 ## 2. Q-45: gap between official PHEV ratings and real-world consumption
 
@@ -193,7 +252,7 @@ Data: EPA fueleconomy.gov dataset, model years 2024–2026 [retrieved, S10]. Con
 
 ## Open gaps
 
-- No EEA dataset query: the minimum official PHEV value is not verified across the fleet.
+- No EEA dataset query (retried 2026-12-04, still HTTP 503). The minimum official PHEV value is not verified across the fleet. Partial substitute: the French ADEME catalogue (§1a) has no PHEV rating at or below 0.5 (minimum 0.61).
 - No non-EU/US official PHEV data (China, Japan, Korea, India).
 - No retrieved evidence on within-driver trip-to-trip variability (measured band).
 - ICCT 2026 and T&E figures are unverified (blocked pages).
