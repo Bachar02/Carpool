@@ -40,7 +40,7 @@ SECURITY_HEADERS = (
     "x-request-id",
 )
 TABLE = supported_minor_units()
-SECRET = "SECRET-7f3a-do-not-log"
+SECRET = "SECRET-7f3a-do-not-log"  # pragma: allowlist secret - a log-leak marker, not a credential
 BACKSLASH = chr(92)
 
 type Message = dict[str, Any]
