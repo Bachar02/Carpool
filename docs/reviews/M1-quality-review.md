@@ -164,3 +164,50 @@ These are Agent 1's notes; the findings above are unchanged. All fixes are in co
 | Q-61 | Fixed | The future-date check compares the day difference, so no date after the evaluation date is computed. |
 
 The strict xfail markers for Q-55, Q-56, Q-57 and Q-61 were replaced by resolution comments, after a full run showed all six cases as strict XPASS. With the markers removed, the full suite gives 752 passed, 0 xfailed (Hypothesis `ci` profile). Domain branch coverage is 100%.
+
+## 8. Re-review (Agent 5, wave 3)
+
+Date: 2026-12-04. Scope: the fixes in `b250c0a` (backend, Q-55 – Q-61) and `61433af` (frontend,
+Q-88 – Q-93), each attacked rather than re-read. New tests are in
+`backend/tests/verification/test_api_adversarial_wave3.py` (seam-only imports, added to the
+black-box list in `test_oracle_units.py`). Every new strict xfail was run with `--runxfail` and
+fails for the stated reason.
+
+### 8.1 Verdicts
+
+| ID | Verdict | Evidence (wave 3) |
+|---|---|---|
+| Q-55 | **Fixed**, with residuals Q-96, Q-97, Q-99 | 500 from a failing clock: security headers and `x-request-id` present; the exception message appears in neither the response nor **any** log record (all loggers, DEBUG); one `unhandled_exception` line with the type and the matching request id. A streaming response failing after its first chunk (probe route through the full stack): exactly one `http.response.start`, no problem body appended, message not logged. `CancelledError` and `KeyboardInterrupt` propagate and no response is started (the handler catches `Exception` only). Logged frames are code locations (`file:line:function`), no values. |
+| Q-56 | **Fixed** | `occupant_count` tokens of 19 digits (> 2^63), 2^63, 2^64, 20 nines, 21 digits, 4301 digits, both signs, `-0`, `-1`, `0` all give 422 `value_out_of_range`; `2.0`, `-0.0`, `3e0`, `±1e400` and a 5000-digit fraction give `invalid_type`. 21-digit, 5000-digit, `-0` and `0` tokens in all four decimal-string fields give `invalid_type`. In `additional_expenses`: a huge scalar gives `invalid_type`, three huge items give three item errors, eleven give `too_many_items` only. Huge integers inside an unknown member give `unknown_field`; a top-level huge integer gives 400. |
+| Q-57 | **Fixed** | `+24:00`, `-24:00`, `+23:60`, `+99:99`, `+2:00`, `+0200`, `+02`, `T24:00:00`, year `0000` give 422; `-00:00`, `±23:59` and a 2000-digit fraction are accepted. All agree with the oracle. Instants whose UTC value falls outside years 1–9999 (`9999-12-31T23:59:59-23:59`, `0001-01-01T00:00:00+23:59`) give 200 without a crash, because `retrieved_at` is never converted to UTC. |
+| Q-58 | Open: product-owner decision | Unchanged (R-15). |
+| Q-59 | **Fixed for keys**; values: see Q-98 | A valid surrogate pair in a key is an ordinary `unknown_field` (`/😀`). A reversed pair, a lone-surrogate key nested in a known object and one inside an array item all give 400; raw UTF-8-encoded surrogate bytes give 400. A lone surrogate in a currency, decimal or date value gives the oracle's field error, with no 500. |
+| Q-60 | Noted | Unchanged; still pinned by the wave-2 test. |
+| Q-61 | **Fixed** | Clock and `observed_on` combinations at 0001-01-01 and 9999-12-31 (including the staleness boundary 31/32 days after 0001-01-01, and 9999-12-30/31 against a 9999-12-31 clock) all give the oracle's result. The **oracle** had the same overflow (`evaluation_date + 1 day`); it now compares a day difference (`oracle.py`, my file). |
+| Q-88 | **Partially fixed**: items 2–6 done; item 1 (type-aware rule) not done | Destructuring, `JSON.parse`, `globalThis.*`, libraries and bitwise forms are now caught. New bypasses: Q-100. |
+| Q-89 | **Fixed** | `src/i18n/catalogues.test.ts` present and passing inside `npm run check`. Not adversarially probed beyond that. |
+| Q-90 | **Fixed for direct forms**; wrapped forms bypass (Q-100) | `a.amount > b.amount` and `(a.amount) > (b.amount)` are flagged. |
+| Q-91 | **Fixed** | With `VITE_API_MODE=mock`, `vite build` fails for modes mock, staging, production, development and test; `--mode mock` without the variable fails; `Mock` and an empty value fail as invalid. A real minified bundle with a direct static import of the mock module (temporary entry, deleted) is caught by `check-dist.mjs` (6 markers, exit 1). |
+| Q-92 | **Fixed** | `problem.ts` reviewed: unknown problem and field-error codes become `unrecognized`; `received_code` is kept only when it matches `^[a-z][a-z0-9_]{0,63}$`. |
+| Q-93 | **Fixed** (no CI exists yet) | `npm run check` runs typecheck, lint, tests, the `gen:api` drift check, build and `check-dist`. A temporary `.js` probe in `src/` was linted by the arithmetic rules. |
+
+### 8.2 New findings
+
+| ID | Severity | Area | Finding | Evidence | Recommendation |
+|---|---|---|---|---|---|
+| Q-96 | Low | observability | A client that disconnects before sending its body makes Starlette raise `ClientDisconnect` from `request.body()`. `SecurityMiddleware` logs it as an ERROR `unhandled_exception` with full frames, and the request line records status 500. Any client can produce error-level alarms and inflate the 500 rate at will. | `test_client_disconnect_is_not_logged_as_unhandled_server_error` (xfail strict). | Treat `ClientDisconnect` (or an `http.disconnect` message) as a client event: no problem response, no ERROR line, a distinct request-log outcome. |
+| Q-97 | Info | security / middleware | An exception raised by `receive()` while `SecurityMiddleware` reads the body is outside the new `try`. It reaches Starlette's `ServerErrorMiddleware`: a plain-text 500 **without** the security headers, and the exception propagates to the server, which logs its traceback **with the message**. Not reachable with uvicorn, whose `receive` does not raise. | `test_exception_while_reading_body_is_still_handled_by_the_security_layer` (xfail strict). | Move `_read_limited_body` inside the same last-resort `try`. |
+| Q-98 | Low | validation / error semantics | A lone surrogate in an **enum** value (`unit`, `kind`, `energy_type`, `consumption_basis`, `per_unit`, `cost_sharing_method`, …) gives 422 `invalid_type`. Pydantic raises `string_unicode` for `Literal` fields, which falls through to the type-mismatch mapping. The token is a JSON string, so `invalid_type` is wrong; non-enum string fields are unaffected. | `test_lone_surrogate_in_an_enum_value_is_not_a_type_error` (7 locations, xfail strict). | Agent 1 decides: 400 `malformed_request` for any string that is not valid Unicode (consistent with Q-59; simplest at parse time), or `unsupported_value` as the oracle says. Record the choice in spec §5.4. |
+| Q-99 | Info | observability | The request log line does not record that an exception happened. After a failure in mid-response it reports the started status (200). After a cancellation where nothing was sent it reports 500. `state["exception"]` is set but `_log` never writes it. | Mid-response and cancellation tests in the wave-3 file (behaviour observed, not asserted). | Add `exception` (type name) to the request record when set. |
+| Q-100 | Low | frontend / no-client-arithmetic | With **no** disable comments, `npm run lint` passes all of the following (temporary probe, deleted): API fields wrapped in TS or logical nodes, as in `(a.value ?? '') > (b.value ?? '')`, `(a.value as string) < (b.value as string)`, `(x as string) + (y as string)`, `satisfies` forms and `(o?.['amount'] ?? '') + 'x'`; `n++` / `--n` (numeric coercion); `new Float64Array([v])[0]`; `const g = globalThis; g.Math.round(…)`; and direct `eval('1.5*2')`, which no rule flags at all. Only the first group is a realistic accidental pattern; none of these is in the README checklist. | Probe run against `61433af`; only the control line was flagged. | Let the operand selectors look through `TSAsExpression`, `TSSatisfiesExpression`, `TSNonNullExpression` and `LogicalExpression[operator='??']`; enable `no-eval` and `no-plusplus` (`allowForLoopAfterthoughts`); add the cases to `no-client-arithmetic.test.ts` and the README checklist. The type-aware rule from Q-88 (1) would cover most of this. |
+
+New totals: **Critical 0, High 0, Medium 0, Low 3** (Q-96, Q-98, Q-100), **Info 2** (Q-97, Q-99).
+
+### 8.3 Gates run (wave 3)
+
+From `backend/`: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy` and
+`uv run lint-imports` all pass (3 contracts kept). `HYPOTHESIS_PROFILE=ci uv run pytest -q -p
+no:cacheprovider` gives 834 passed, 9 xfailed (the Q-96, Q-97 and Q-98 markers).
+
+From `frontend/`: `npm run check` exits 0 (10 test files, 182 tests; drift check OK; build OK;
+`check-dist OK`).

@@ -672,8 +672,11 @@ class _Validator:
                 self._add("/trip/distance/value", "value_out_of_range")
         if draft.price is not None and draft.price > MAX_ENERGY_PRICE:
             self._add("/energy_price/amount", "value_out_of_range")
-        latest = self._evaluation_date + dt.timedelta(days=FUTURE_TOLERANCE_DAYS)
-        if draft.observed_on is not None and draft.observed_on > latest:
+        # Compared as a day difference: evaluation_date + 1 day overflows on 9999-12-31.
+        if (
+            draft.observed_on is not None
+            and (draft.observed_on - self._evaluation_date).days > FUTURE_TOLERANCE_DAYS
+        ):
             self._add("/energy_price/observed_on", "date_in_future")
         for index, expense in enumerate(draft.expenses or []):
             self._money_amount(
