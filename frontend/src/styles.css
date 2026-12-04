@@ -44,6 +44,8 @@
   --surface-sunken: #e9ecf1;
   --border: #e0e4ea;
   --border-strong: #c3c9d3;
+  /* Boundaries of inputs, selects and radio indicators: at least 3:1 (WCAG 1.4.11). */
+  --field-border: #828b9b;
   --text: #0e1525;
   --text-muted: #525c6c;
   --text-subtle: #5f697a;
@@ -82,6 +84,7 @@
     --surface-sunken: #1d2537;
     --border: #252e42;
     --border-strong: #38435c;
+    --field-border: #6b7690;
     --text: #e8ebf2;
     --text-muted: #a5aec0;
     --text-subtle: #8f99ad;
@@ -109,6 +112,11 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Keep focused controls clear of the sticky header (WCAG 2.2, 2.4.11). */
+html {
+  scroll-padding-block-start: calc(4rem + var(--space-4));
 }
 
 body {
@@ -293,6 +301,7 @@ a {
 
 .workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   align-items: start;
 }
@@ -607,7 +616,7 @@ a {
   align-items: center;
   min-block-size: 3rem;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-md);
   transition:
     border-color 120ms ease,
@@ -618,7 +627,10 @@ a {
   border-color: var(--text-subtle);
 }
 
+/* The transparent outlines below are painted by forced-colors mode, which drops box-shadow. */
 .input-shell:focus-within {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
@@ -666,7 +678,7 @@ a {
   inline-size: 100%;
   min-block-size: 3rem;
   padding-inline: var(--space-4) var(--space-6);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-md);
   background-color: var(--surface);
   font-size: var(--text-md);
@@ -678,7 +690,8 @@ a {
 }
 
 .select:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
@@ -835,7 +848,7 @@ a {
   inline-size: 1.125rem;
   block-size: 1.125rem;
   border-radius: 50%;
-  border: 2px solid var(--border-strong);
+  border: 2px solid var(--field-border);
   background: var(--surface);
   transition:
     border-color 120ms ease,
@@ -1082,8 +1095,8 @@ a {
 /* ---------------------------------------------------------------- Results */
 
 .results__heading {
-  /* Clear of the sticky site header (4rem) when scrolled into view after an estimate. */
-  scroll-margin-block-start: calc(4rem + var(--space-6) + var(--space-5));
+  /* Extra room, on top of the root scroll padding, when scrolled into view after an estimate. */
+  scroll-margin-block-start: var(--space-7);
   font-size: var(--text-xl);
   font-weight: 680;
   letter-spacing: -0.015em;
@@ -1108,13 +1121,19 @@ a {
   font-size: var(--text-sm);
 }
 
+.results__progress:empty {
+  margin: 0;
+}
+
 .results {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
 .results__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   transition: opacity 150ms ease;
 }
@@ -1457,6 +1476,7 @@ a {
   padding-inline: var(--space-3);
   text-align: start;
   border-block-end: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 
 .occupancy-table thead th {

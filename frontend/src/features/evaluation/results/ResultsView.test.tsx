@@ -21,7 +21,7 @@ function renderResult(
 }
 
 function comparisonCard() {
-  return screen.getByRole('region', { name: 'Advertised price' });
+  return screen.getByRole('region', { name: 'Comparison with the advertised price' });
 }
 
 const POSITION_TEXT = /This offer is (above|below|within) the estimated/;

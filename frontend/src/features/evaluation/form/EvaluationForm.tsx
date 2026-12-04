@@ -8,6 +8,7 @@ import type {
   EnergyType,
   EnergyUnit,
   ExpenseKind,
+  FieldError,
   ReferenceData,
 } from '../../../api/types';
 import { createCurrencyNamer } from '../../../format';
@@ -83,8 +84,29 @@ export function EvaluationForm({
   const intl = useIntl();
   const fmt = useFormat();
   const ids = useId();
-  const err = errors.byField;
   const t = (id: string) => intl.formatMessage({ id });
+  const typical = reference.consumption_units.find((entry) => entry.unit === form.consumptionUnit);
+  // The server sends no limits with a rejected consumption value, so show the accepted range of
+  // the selected unit from the reference data (a lookup; the typical range in the hint differs).
+  const withAcceptedRange = (error: FieldError): FieldError =>
+    typical !== undefined &&
+    error === errors.byField.consumptionValue &&
+    error.code === 'value_out_of_range' &&
+    error.params === undefined
+      ? { ...error, params: { min: typical.hard_min, max: typical.hard_max } }
+      : error;
+  const shownErrors: MappedErrors = {
+    ...errors,
+    byField:
+      errors.byField.consumptionValue === undefined
+        ? errors.byField
+        : {
+            ...errors.byField,
+            consumptionValue: withAcceptedRange(errors.byField.consumptionValue),
+          },
+    ordered: errors.ordered.map(({ key, error }) => ({ key, error: withAcceptedRange(error) })),
+  };
+  const err = shownErrors.byField;
 
   const expenseErrorsPresent = Object.keys(err).some(
     (key) => key === 'expenses' || key.startsWith('expense.'),
@@ -107,7 +129,6 @@ export function EvaluationForm({
   }, [reference.currencies, intl]);
 
   const { consumptionUnits, priceUnits } = energyTypeOptions(reference, form.energyType);
-  const typical = reference.consumption_units.find((entry) => entry.unit === form.consumptionUnit);
   const selectedOccupancy = OCCUPANT_OPTIONS.find(
     (option) => option.occupantCount === form.occupantCount,
   );
@@ -127,7 +148,7 @@ export function EvaluationForm({
 
   return (
     <form className="evaluation-form" noValidate onSubmit={handleSubmit} aria-busy={submitting}>
-      <ErrorSummary errors={errors} ref={errorSummaryRef} />
+      <ErrorSummary errors={shownErrors} ref={errorSummaryRef} />
 
       <p className="form-intro">
         <FormattedMessage id="form.intro" />
@@ -332,16 +353,17 @@ export function EvaluationForm({
           onChange={set('occupantCount', 'occupantCount')}
           error={err.occupantCount}
           hint={
-            selectedOccupancy === undefined ? (
-              <FormattedMessage id="form.occupants.choose" />
-            ) : (
-              <span aria-live="polite">
+            // The live region stays mounted so that the first choice is announced too.
+            <span aria-live="polite">
+              {selectedOccupancy === undefined ? (
+                <FormattedMessage id="form.occupants.choose" />
+              ) : (
                 <FormattedMessage
                   id="form.occupants.passengers"
                   values={{ passenger_count: selectedOccupancy.passengerCount }}
                 />
-              </span>
-            )
+              )}
+            </span>
           }
         />
         <ChoiceGroup<CostSharingMethod>
@@ -528,7 +550,7 @@ export function EvaluationForm({
           adornment={
             <SelectField
               fieldKey="advertisedCurrency"
-              label={<FormattedMessage id="form.advertised.currency" />}
+              label={<FormattedMessage id="field.advertisedCurrency" />}
               hideLabel
               value={effectiveAdvertisedCurrency(form)}
               options={reference.currencies.map(({ code }) => ({ value: code, label: code }))}

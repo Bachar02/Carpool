@@ -1,7 +1,7 @@
 {
   "app.title": "Carpool Price Evaluator",
-  "app.tagline": "Know what a shared ride really costs to run.",
-  "app.description": "Enter the trip, the car and the fuel or energy price. You get an estimate of the running cost, an indicative contribution per passenger and a clear comparison with the advertised price, with every assumption explained.",
+  "app.tagline": "Estimate the fuel or energy and trip expenses of a shared ride.",
+  "app.description": "Enter the trip, the car and the fuel or energy price. You get an estimate of the fuel or energy cost and the trip expenses you include, an indicative contribution per passenger and a comparison with the advertised price, with the assumptions explained.",
   "app.previewBadge": "Preview",
   "app.workingName": "“Carpool Price Evaluator” is a working name.",
   "app.footer.disclaimer": "Estimates, not measurements. Results depend on the figures you enter and cover trip expenses only.",
@@ -26,7 +26,7 @@
 
   "form.section.trip": "Trip",
   "form.distance.label": "Distance",
-  "form.distance.hint": "One way, as the trip is advertised. Greater than 0 and up to {max} km.",
+  "form.distance.hint": "One way, as the trip is advertised. Greater than 0 and up to {max} km; a distance in miles is converted by the service.",
   "form.distance.unit": "Distance unit",
 
   "form.section.vehicle": "Vehicle",
@@ -69,7 +69,6 @@
 
   "form.section.advertised": "Advertised price",
   "form.advertised.label": "Price per passenger",
-  "form.advertised.currency": "Currency",
   "form.advertised.hint": "The price one passenger is asked to pay. Leave empty to see the estimate only.",
   "form.currency.option": "{code} — {name}",
 
@@ -161,7 +160,7 @@
 
   "range.money": "{low} – {high}",
 
-  "comparison.heading": "Advertised price",
+  "comparison.heading": "Comparison with the advertised price",
   "comparison.position.below_range": "This offer is below the estimated cost-sharing contribution range.",
   "comparison.position.within_range": "This offer is within the estimated cost-sharing contribution range.",
   "comparison.position.above_range": "This offer is above the estimated cost-sharing contribution range.",

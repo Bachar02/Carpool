@@ -147,7 +147,7 @@ and are formatted by `src/format/`; nothing is computed):
   pre-selection (they change the result substantially); energy type (petrol), distance unit (km),
   currency (EUR) and the reference's `defaults.cost_sharing_method` are pre-selected and visible.
   Occupant counts 2-8 (including the driver) and the matching passenger counts are literal
-  constants (`OCCUPANT_OPTIONS`). Expense rows use the energy-price currency and are capped by
+  constants (`OCCUPANT_OPTIONS`); a test checks that their ends equal the reference bounds. Expense rows use the energy-price currency and are capped by
   `bounds.max_additional_expenses` (an equality check on the row count).
 - **422 mapping.** `fields.ts` maps pointers to fields by prefix; unmapped pointers (e.g.
   `/notes`) and `unrecognized` codes get generic messages in the error summary. Inline errors use

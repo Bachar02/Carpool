@@ -26,7 +26,7 @@ function renderResult(result: EvaluationResult) {
 }
 
 function comparisonCard() {
-  return screen.getByRole('region', { name: 'Advertised price' });
+  return screen.getByRole('region', { name: 'Comparison with the advertised price' });
 }
 
 function completeForm(): FormState {
@@ -248,10 +248,9 @@ describe('review: copy (spec §10.3, CLAUDE.md §5 terminology)', () => {
     }
   });
 
-  // CONFIRMED DEFECT U-01: the hero copy calls the estimate the ride's "running cost" and what it
-  // "really costs to run", although the estimate excludes vehicle operating costs and is not
-  // exact. Remove `.fails` when the copy is fixed.
-  it.fails('U-01: hero copy does not present trip expenses as running/operating cost', () => {
+  // Regression for U-01: the hero copy once called the estimate the ride's "running cost" and what
+  // it "really costs to run", although it excludes vehicle operating costs and is not exact.
+  it('U-01: hero copy does not present trip expenses as running/operating cost', () => {
     const hero = `${catalogue['app.tagline'] ?? ''} ${catalogue['app.description'] ?? ''}`;
     expect(hero).not.toMatch(/running cost|costs to run|really costs/i);
   });

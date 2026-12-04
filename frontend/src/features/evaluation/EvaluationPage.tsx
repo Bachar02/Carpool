@@ -214,12 +214,15 @@ export function EvaluationPage({ createApi = createEvaluationApi }: EvaluationPa
             <FormattedMessage id="results.region" />
           </span>
           <div className="results-panel card">
-            {submitting ? (
-              <p className="results__progress" role="status">
-                <span className="spinner" aria-hidden="true" />
-                <FormattedMessage id="results.updating" />
-              </p>
-            ) : null}
+            {/* Always mounted: screen readers announce changes inside an existing live region. */}
+            <p className="results__progress" role="status">
+              {submitting ? (
+                <>
+                  <span className="spinner" aria-hidden="true" />
+                  <FormattedMessage id="results.updating" />
+                </>
+              ) : null}
+            </p>
             {shown === null ? (
               submitting ? (
                 <ResultsSkeleton />

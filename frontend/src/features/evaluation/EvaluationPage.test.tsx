@@ -10,7 +10,9 @@ import {
   resultOf,
   type FakeApi,
 } from '../../test/fixtures';
+import { formatDecimal } from '../../format';
 import { renderWithIntl } from '../../test/render';
+import { OCCUPANT_OPTIONS } from './form/formState';
 
 const OK_REFERENCE: ReferenceOutcome = { kind: 'ok', origin: 'http', data: referenceData() };
 
@@ -71,7 +73,7 @@ describe('reference data', () => {
     });
     expect(await screen.findByRole('heading', { name: 'Your trip' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Know what a shared ride really costs to run.',
+      'Estimate the fuel or energy and trip expenses of a shared ride.',
     );
     expect(screen.getByRole('contentinfo')).toHaveTextContent(
       'Methodology 1.0.0 · API contract 1.0.0',
@@ -425,5 +427,74 @@ describe('submission', () => {
     expect(setItem).not.toHaveBeenCalled();
     expect(window.localStorage).toHaveLength(0);
     expect(window.sessionStorage).toHaveLength(0);
+  });
+});
+
+describe('review findings: names, ranges and live regions', () => {
+  it('U-08: the two currency selects have distinct names', async () => {
+    await renderApp(fakeApi({}));
+    expect(screen.getByRole('combobox', { name: 'Currency' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Advertised price currency' })).toBeInTheDocument();
+  });
+
+  it('U-08: the result region does not share its name with the form section', async () => {
+    await renderApp(fakeApi({ evaluate: [E1_OK] }));
+    fillE1();
+    submit();
+    await screen.findByRole('heading', { name: 'Your estimate' });
+    expect(screen.getAllByRole('region', { name: 'Advertised price' })).toHaveLength(1);
+    expect(
+      screen.getByRole('region', { name: 'Comparison with the advertised price' }),
+    ).toBeInTheDocument();
+  });
+
+  it('U-09: the literal occupant options end at the reference bounds', () => {
+    const { bounds } = referenceData();
+    expect(OCCUPANT_OPTIONS[0].occupantCount).toBe(bounds.occupant_count_min);
+    expect(OCCUPANT_OPTIONS.at(-1)?.occupantCount).toBe(bounds.occupant_count_max);
+  });
+
+  it('U-10: a rejected consumption shows the accepted range of the selected unit', async () => {
+    const api = fakeApi({
+      evaluate: [
+        {
+          kind: 'validation_failed',
+          origin: 'http',
+          problem: {
+            type: 'about:blank',
+            title: 'Validation failed',
+            status: 422,
+            code: 'validation_failed',
+            errors: [{ pointer: '/vehicle/consumption/value', code: 'value_out_of_range' }],
+          },
+        },
+      ],
+    });
+    await renderApp(api);
+    fillE1();
+    submit();
+    await screen.findByRole('heading', { name: 'Please check one field' });
+    const unit = referenceData().consumption_units.find((u) => u.unit === 'l_per_100km');
+    if (unit === undefined) throw new Error('missing unit');
+    const format = (value: string) => formatDecimal(value, 'en');
+    const message = `Enter a value between ${format(unit.hard_min)} and ${format(unit.hard_max)}.`;
+    expect(textbox('Consumption')).toHaveAccessibleDescription(new RegExp(message));
+    expect(screen.getByRole('link', { name: `Consumption: ${message}` })).toBeInTheDocument();
+  });
+
+  it('U-11: live regions exist before they receive their first update', async () => {
+    const pending = new Promise<EvaluateOutcome>(() => undefined);
+    await renderApp(fakeApi({ evaluate: [pending] }));
+    const hint = screen.getByText('Choose the total number of people, counting the driver.');
+    expect(hint).toHaveAttribute('aria-live', 'polite');
+    const region = screen.getByRole('region', { name: 'Estimate results' });
+    const status = within(region).getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    fillE1();
+    expect(hint).toHaveTextContent('The driver and 2 passengers');
+    submit();
+    await waitFor(() => {
+      expect(status).toHaveTextContent('Updating the estimate…');
+    });
   });
 });
