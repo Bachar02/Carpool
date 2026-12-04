@@ -18,7 +18,12 @@ CONTRACT_DIR = VERIFICATION_DIR.parent / "contract"
 
 # Black-box API test modules may use the composition seam and nothing else (wave 2 brief).
 BLACK_BOX_MODULES = frozenset(
-    {"test_differential_api.py", "test_api_adversarial.py", "test_api_adversarial_wave3.py"}
+    {
+        "test_differential_api.py",
+        "test_api_adversarial.py",
+        "test_api_adversarial_wave3.py",
+        "test_api_adversarial_wave4.py",
+    }
 )
 SEAM_MODULES = frozenset({"carpool_eval.main", "carpool_eval.config"})
 

@@ -223,3 +223,63 @@ From `frontend/`: `npm run check` exits 0 (10 test files, 182 tests; drift check
 | Q-100 | Fixed (residual in M3) | Agent 2 added two local ESLint rules and turned on the eval, plus-plus and typed-array bans. Each reported bypass has a RuleTester case. A type-aware rule (Q-88 item 1) remains a "Known M3 item" in `frontend/README.md`. |
 
 The nine wave-3 strict xfails showed as strict XPASS and were replaced by resolution comments. Agent 1 then ran the backend gates: ruff, format, mypy, lint-imports, and `HYPOTHESIS_PROFILE=ci` coverage run, giving **846 passed, 0 xfailed**, with domain branch coverage at 100%. Frontend `npm run check`: 231 tests passed, exit 0.
+
+## 10. Re-review (Agent 5, wave 4)
+
+Date: 2026-12-04. Scope:
+- `66be568` (backend, Q-96 – Q-99);
+- `129f9c2` (frontend, Q-100);
+- Agent 1's **uncommitted** `middleware.py` restructure for Q-101 (the working tree at the time of this review).
+
+New tests are in `backend/tests/verification/test_api_adversarial_wave4.py`. They import only the seam, are on the black-box list, and drive the composed ASGI app with scripted `receive`/`send` calls.
+
+### 10.1 Verdicts
+
+| ID | Verdict | Evidence (wave 4) |
+|---|---|---|
+| Q-96 | **Fixed** | A disconnect after 0, 1 or 3 body chunks gives no response and no ERROR record. It is logged with `status: null` and `outcome: client_disconnected`, and no part of the partial body appears in any log. A disconnect on `GET /health`, `/v1/reference` or an unknown path behaves the same way. A complete body followed by a disconnect is still answered (200, no outcome). An oversize chunk followed by a disconnect is still 413. |
+| Q-97 | **Fixed** | `receive()` failing after a first chunk gives a 500 with the CSP, cache-control and `x-request-id` headers and `outcome: exception`; the message is not logged. |
+| Q-98 | **Fixed** (decision: `unsupported_value`) | The wave-3 tests pass at all 7 enum locations. A lone-surrogate string where an int, object or array is expected stays `invalid_type`. |
+| Q-99 | **Fixed** | `CancelledError`, `KeyboardInterrupt` and `SystemExit` during the body read are re-raised. Nothing is started, the request line reads `status: null, outcome: aborted`, and no `unhandled_exception` is logged. A failed send of a normal 200 body is swallowed: the request line reads `status: 200, outcome: exception`, with no second start. |
+| Q-100 | **Fixed for every reported bypass** (residuals Q-102, Q-103) | All 10 wave-3 bypasses are now flagged: the wrappers (`??`, `as`, `satisfies`, optional computed), `++`, typed arrays, `eval`, and global aliasing at the aliasing line. Of the fresh variants, these are flagged: conditional, sequence, `DataView`, `BigInt64Array`, `Atomics`, indirect eval, `Function()`, and `const { Math } = globalThis`. Probe files deleted. |
+| Q-101 | **Fixed in the working tree** (Agent 1, uncommitted) | Before the change, a transport error while sending the 500 escaped with the original exception, and its message, as `__context__`. After it, no secret appears in the escaping chain or the logs for start or body failures; the outcome stays `exception`; there is at most one start. The 413 path keeps its headers, a single start and `payload_too_large`. A failed 413 send escapes with no chain. The strict xfail was replaced by a resolution comment after it XPASSed. |
+
+### 10.2 Values never logged
+
+No log record from any logger contains a planted secret on any of these paths:
+- 422 with secret values;
+- 400 malformed;
+- 415 with a secret content type;
+- 413;
+- 404 with a secret in the path, the query string, `Authorization` and `Cookie`;
+- 200 with a secret in the query string, `X-Forwarded-For` and `User-Agent`;
+- a disconnect with a secret partial body.
+
+Unknown key **names** are still logged; this is Q-60 and remains pinned.
+
+### 10.3 New findings
+
+| ID | Severity | Area | Finding | Evidence | Recommendation |
+|---|---|---|---|---|---|
+| Q-101 | Info | privacy / middleware | Sending the 500 inside the `except` block let a transport failure carry the original exception (`__context__`) to the server. The server's traceback log would print the original message. It is not reachable with uvicorn, which ignores sends after a disconnect. | `test_failed_send_of_the_500_does_not_carry_the_original_exception` (was a strict xfail). | **Fixed** in the working tree; commit it with the tests. |
+| Q-102 | Low | frontend / no-client-arithmetic | `API_VALUE_FIELDS` is hand-written and misses contract number fields. Examples: `max_distance_km`, `max_energy_price`, `max_expense_amount`, `max_advertised_price`, `typical_min`/`typical_max`, `hard_min`/`hard_max`, `additional_expenses_total`, `input_amount`/`input_value`, `consumption`, `minor_units`, `occupant_count_min`/`_max` and `stale_price_threshold_days`. `ref.max_distance_km < userInput` passes lint, and a client-side limit check duplicating the backend's L-rules is a realistic M3 pattern. | Probe F01–F04: none flagged. | Derive the list from `src/api/generated/schema.ts`, every `DecimalString`/`SignedDecimalString`/`Money` and numeric field, or add a test that fails when a schema number field is missing from it. |
+| Q-103 | Info | frontend / no-client-arithmetic | Residuals not in the README checklist: `await import('decimal.js')` (`no-restricted-imports` does not cover dynamic imports; it needs a new dependency, which review catches); call or index wrappers around optional fields (`String(a.value) > String(b.value)`, `[a.value][0]`); and the default `.sort()` on decimal strings. | Probe F08, F11, F20 and G01: not flagged. | Add these to the checklist. Use `no-restricted-syntax` on `ImportExpression[source.value=/…/]` for the library list. |
+| Q-104 | Info | observability | A transport failure while sending the 413 logs `status: 413` with `outcome: aborted`. The status is the attempted one, and "aborted" also stands for cancellation. | `test_failed_send_of_the_413_escapes_without_a_chain`. | Optional: use a distinct `send_failed` outcome. |
+
+New totals (wave 4): **Critical 0, High 0, Medium 0, Low 1** (Q-102), **Info 3** (Q-101, which is fixed, Q-103 and Q-104).
+
+### 10.4 Open Critical or High findings across all M1 reviews (exit criterion 4)
+
+- **Code, security and reliability:** none open. M0 Q-01 (Critical) and Q-02/Q-03 (High) were fixed and re-verified in M0. The M1 quality and frontend reviews raised no Critical or High finding.
+- **Product semantics:** **two High findings are open**, Q-80 and Q-81 in `M1-evidence-assessment.md` (plug-in hybrid ratings: a wrong-direction `above_range` label, and no warning for Euro 6e-bis ratings). They are held for a product-owner decision by instruction. Criterion 4 is therefore met for code findings only, **not** unconditionally.
+
+### 10.5 Gates run (wave 4, with Agent 1's uncommitted `middleware.py`)
+
+From `backend/`:
+- `uv run ruff check .`: All checks passed.
+- `uv run ruff format --check .`: 66 files already formatted.
+- `uv run mypy`: no issues in 65 source files.
+- `uv run lint-imports`: 3 kept, 0 broken.
+- `HYPOTHESIS_PROFILE=ci uv run pytest -q -p no:cacheprovider`: **876 passed**, 0 xfailed.
+
+From `frontend/`: `npm run check` exits 0 (11 test files, 231 tests; gen:api check OK; build OK; check-dist OK).
