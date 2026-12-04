@@ -223,10 +223,7 @@ def test_base_exceptions_are_not_turned_into_500(exception_type: type[BaseExcept
     assert [m for m in sent if m["type"] == "http.response.start"] == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Q-96: a client disconnect while the body is read is logged as an unhandled 500",
-)
+# Q-96 resolved: a body ending in http.disconnect is logged at INFO with outcome client_disconnected.
 def test_client_disconnect_is_not_logged_as_unhandled_server_error(
     all_logs: pytest.LogCaptureFixture,
 ) -> None:
@@ -237,10 +234,7 @@ def test_client_disconnect_is_not_logged_as_unhandled_server_error(
     assert errors == [], [r.getMessage()[:120] for r in errors]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Q-97: an exception while SecurityMiddleware reads the body escapes the handler",
-)
+# Q-97 resolved: the body read is inside SecurityMiddleware's last-resort handler.
 def test_exception_while_reading_body_is_still_handled_by_the_security_layer() -> None:
     sent: list[Message] = []
 
@@ -411,11 +405,7 @@ ENUM_LOCATIONS = [
 ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Q-98: a lone surrogate in an enum value is reported as invalid_type (pydantic "
-    "string_unicode falls through to the type-mismatch mapping)",
-)
+# Q-98 resolved: pydantic string_unicode on an enum maps to unsupported_value (the oracle's answer).
 @pytest.mark.parametrize("location", ENUM_LOCATIONS)
 def test_lone_surrogate_in_an_enum_value_is_not_a_type_error(location: tuple[str, ...]) -> None:
     # The token is a JSON string, so invalid_type is wrong. Two answers are defensible and the

@@ -5,7 +5,8 @@
   without reading.
 * Every response gets the security headers of ADR-0007 §3 and a server-generated
   ``X-Request-Id`` (ADR-0005). No CORS headers are ever sent.
-* One structured log line per request: request id, method, route template, status, latency
+* One structured log line per request: request id, method, route template, status (null if
+  no response was started), latency, an ``outcome`` for disconnects, exceptions and aborts
   and, for 422, the error pointers and codes. Never bodies, query strings, IPs or values.
 """
 
@@ -113,24 +114,30 @@ class SecurityMiddleware:
             await send(message)
 
         try:
-            buffered = await _read_limited_body(scope, receive)
-        except _BodyTooLargeError:
-            await _send_problem(send_with_headers, 413, "payload_too_large", "Body exceeds 16 KiB.")
-            self._log(scope, state, status_holder["status"], started)
-            return
+            try:
+                buffered = await _read_limited_body(scope, receive)
+            except _BodyTooLargeError:
+                await _send_problem(
+                    send_with_headers, 413, "payload_too_large", "Body exceeds 16 KiB."
+                )
+                return
+            if buffered and buffered[-1]["type"] == "http.disconnect":
+                # The client left before sending its whole body: nobody to answer, and not a
+                # server fault (review Q-96).
+                state["outcome"] = "client_disconnected"
+                return
 
-        async def replay() -> Message:
-            if buffered:
-                return buffered.pop(0)
-            return await receive()
+            async def replay() -> Message:
+                if buffered:
+                    return buffered.pop(0)
+                return await receive()
 
-        try:
             await self.app(scope, replay, send_with_headers)
-        except Exception as exc:  # noqa: BLE001 - last-resort handler (review Q-55)
+        except Exception as exc:  # noqa: BLE001 - last-resort handler (review Q-55, Q-97)
             # Handled here, inside the header-adding wrapper, so a 500 still carries the
             # security headers and request id. Only the exception type and code locations are
             # logged: exception messages could contain submitted values (ADR-0005).
-            state["exception"] = type(exc).__name__
+            state["outcome"] = "exception"
             _logger.error(  # noqa: TRY400 - no traceback text: messages may hold values
                 json.dumps(
                     {
@@ -149,11 +156,16 @@ class SecurityMiddleware:
                 await _send_problem(
                     send_with_headers, 500, "internal_error", "Unexpected server error."
                 )
+        except BaseException:  # cancellation or shutdown: record it, never handle it
+            state["outcome"] = "aborted"
+            raise
         finally:
-            self._log(scope, state, status_holder["status"], started)
+            # status is null when no response was started (review Q-99).
+            status = status_holder["status"] if status_holder["started"] else None
+            self._log(scope, state, status, started)
 
     @staticmethod
-    def _log(scope: Scope, state: dict[str, Any], status: int, started: float) -> None:
+    def _log(scope: Scope, state: dict[str, Any], status: int | None, started: float) -> None:
         route = scope.get("route")
         template = getattr(route, "path", None) or "unmatched"
         record: dict[str, Any] = {
@@ -166,6 +178,8 @@ class SecurityMiddleware:
         }
         if state.get("errors"):
             record["errors"] = state["errors"]
+        if state.get("outcome"):
+            record["outcome"] = state["outcome"]  # client_disconnected, exception or aborted
         _logger.info(json.dumps(record, separators=(",", ":")))
 
 

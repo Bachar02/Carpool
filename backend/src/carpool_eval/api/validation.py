@@ -48,6 +48,9 @@ _PYDANTIC_TYPE_TO_CODE: Final = {
     "extra_forbidden": Code.UNKNOWN_FIELD,
     "missing": Code.REQUIRED,
     "literal_error": Code.UNSUPPORTED_VALUE,
+    # Raised only for enum (Literal) fields given a string with a lone surrogate: the string
+    # is simply not one of the values (review Q-98).
+    "string_unicode": Code.UNSUPPORTED_VALUE,
     "invalid_decimal": Code.INVALID_DECIMAL,
     "unknown_currency": Code.UNKNOWN_CURRENCY,
     "invalid_type": Code.INVALID_TYPE,

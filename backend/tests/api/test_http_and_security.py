@@ -193,6 +193,7 @@ def test_unexpected_exception_is_logged_without_its_message(
     events = {m["event"]: m for m in messages}
     assert events["unhandled_exception"]["exception"] == "RuntimeError"
     assert events["request"]["status"] == 500
+    assert events["request"]["outcome"] == "exception"  # review Q-99
     assert "SECRET-EXCEPTION-TEXT" not in request_log.text
     assert all("SECRET" not in r.getMessage() for r in request_log.records)
 
@@ -300,8 +301,9 @@ def test_one_structured_log_line_per_request_without_values(
     assert records[1]["errors"] == ["/trip/distance/value:invalid_decimal"]
     for record in records:
         assert set(record) <= {
-            "event", "request_id", "method", "route", "status", "latency_ms", "errors"
+            "event", "request_id", "method", "route", "status", "latency_ms", "errors", "outcome"
         }  # fmt: skip
+        assert "outcome" not in record  # only abnormal requests carry an outcome
     text = request_log.text + "".join(r.getMessage() for r in request_log.records)
     for forbidden in ("123.456789", "SECRET", "testclient", "token", "127.0.0.1"):
         assert forbidden not in text
@@ -351,3 +353,52 @@ def test_unparseable_content_length_uses_streaming_limit(length: bytes) -> None:
     assert small[0]["status"] == 204
     big = asyncio.run(_drive([(b"content-length", length)], b" " * (MAX_BODY_BYTES + 1)))
     assert big[0]["status"] == 413
+
+
+def test_client_disconnect_before_body_is_not_an_error(
+    request_log: pytest.LogCaptureFixture,
+) -> None:
+    # Review Q-96 and Q-99: no response is sent, nothing is logged at ERROR, and the request
+    # line records the outcome with a null status.
+    reached = False
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        nonlocal reached
+        reached = True
+
+    sent: list[Any] = []
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.disconnect"}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "headers": []}
+    asyncio.run(SecurityMiddleware(app)(scope, receive, send))
+    assert not reached
+    assert sent == []
+    assert all(r.levelno < logging.ERROR for r in request_log.records)
+    record = _records(request_log)[-1]
+    assert record["status"] is None
+    assert record["outcome"] == "client_disconnected"
+
+
+def test_cancellation_propagates_and_is_logged_as_aborted(
+    request_log: pytest.LogCaptureFixture,
+) -> None:
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        raise asyncio.CancelledError
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: Any) -> None:
+        raise AssertionError("no response may be sent")
+
+    scope = {"type": "http", "method": "GET", "headers": []}
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(SecurityMiddleware(app)(scope, receive, send))
+    record = _records(request_log)[-1]
+    assert record["status"] is None
+    assert record["outcome"] == "aborted"

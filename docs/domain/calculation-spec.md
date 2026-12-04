@@ -175,7 +175,7 @@ Additional precedence rules (review Q-29):
 
 M1 clarifications (Agent 3, 2026-12-04). These cover cases the rules above left open. They change no contract schema, fixture or calculation, and are pinned by API tests:
 
-- A value of the wrong JSON type where an enum string is expected (e.g. `5` for a unit) is `invalid_type`. A string that is not a known value stays `unsupported_value`.
+- A value of the wrong JSON type where an enum string is expected (e.g. `5` for a unit) is `invalid_type`. A string that is not a known value stays `unsupported_value`, including a string with a lone UTF-16 surrogate escape (review Q-98). In any other string value, such an escape gets that field's ordinary code. Only in an object key does it make the body malformed (400).
 - A `provider_id` that does not match the contract pattern or length, or a `retrieved_at` that is not an RFC 3339 date-time, is `invalid_type` (consistent with malformed dates).
 - A body that is not strict JSON gives HTTP 400 `malformed_request`: invalid UTF-8, duplicate object keys, `NaN`/`Infinity`, nesting too deep to parse, an object key that escapes a lone UTF-16 surrogate (review Q-59), or a top level that is not an object.
 - A JSON integer token longer than 20 digits is valid JSON. It is treated as a same-signed value of magnitude 10^20, so it gets the field's ordinary code (`value_out_of_range` for `occupant_count`) and never HTTP 500 (review Q-56).

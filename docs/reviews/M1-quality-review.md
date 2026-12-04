@@ -211,3 +211,15 @@ no:cacheprovider` gives 834 passed, 9 xfailed (the Q-96, Q-97 and Q-98 markers).
 
 From `frontend/`: `npm run check` exits 0 (10 test files, 182 tests; drift check OK; build OK;
 `check-dist OK`).
+
+## 9. Wave-3 resolution status (added by Agent 1, 2026-12-04)
+
+| ID | Status | Resolution |
+|---|---|---|
+| Q-96 | Fixed | If the buffered body ends in `http.disconnect`, the app is not called. The request line is logged at INFO with `"status": null, "outcome": "client_disconnected"`. |
+| Q-97 | Fixed | The body read is inside `SecurityMiddleware`'s last-resort handler. |
+| Q-98 | Fixed (decision) | A lone surrogate in an enum value is `unsupported_value`, as the oracle says. Pydantic's `string_unicode` error is raised only for Literal fields. The blanket 400 alternative was tried and rejected: it broke the wave-3 test that pins non-enum values as ordinary field errors. Recorded in spec §5.4. |
+| Q-99 | Fixed | The request line has an `outcome` of `exception`, `client_disconnected` or `aborted` (cancellation or shutdown, which is re-raised). `status` is null when no response was started. |
+| Q-100 | Fixed (residual in M3) | Agent 2 added two local ESLint rules and turned on the eval, plus-plus and typed-array bans. Each reported bypass has a RuleTester case. A type-aware rule (Q-88 item 1) remains a "Known M3 item" in `frontend/README.md`. |
+
+The nine wave-3 strict xfails showed as strict XPASS and were replaced by resolution comments. Agent 1 then ran the backend gates: ruff, format, mypy, lint-imports, and `HYPOTHESIS_PROFILE=ci` coverage run, giving **846 passed, 0 xfailed**, with domain branch coverage at 100%. Frontend `npm run check`: 231 tests passed, exit 0.

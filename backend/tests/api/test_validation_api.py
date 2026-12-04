@@ -73,6 +73,12 @@ def test_enum_with_unknown_string_is_unsupported_value(client: TestClient) -> No
     assert errors_of(response) == {("/trip/distance/unit", "unsupported_value")}
 
 
+def test_enum_with_lone_surrogate_string_is_unsupported_value(client: TestClient) -> None:
+    # json.dumps escapes it as \ud800: valid JSON, a string that is not an enum value (Q-98).
+    response = post_json(client, mutated(["trip", "distance", "unit"], "\ud800"))
+    assert errors_of(response) == {("/trip/distance/unit", "unsupported_value")}
+
+
 @pytest.mark.parametrize("value", [5, True, None, ["km"]])
 def test_enum_with_non_string_is_invalid_type(client: TestClient, value: object) -> None:
     response = post_json(client, mutated(["trip", "distance", "unit"], value))
