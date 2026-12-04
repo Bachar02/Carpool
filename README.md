@@ -5,9 +5,9 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 ## Status
 
 - **M0 (architecture, specifications, contracts):** closed on 2026-12-03 ([resolution](docs/reviews/M0-review-resolution.md)).
-- **M1 (core domain and calculator):** implementation complete. Product-owner decisions are pending before M3 ([exit report](docs/reviews/M1-exit-report.md)). The backend evaluation engine and API (`POST /v1/evaluations`, `GET /v1/reference`, `GET /health`) and the frontend scaffold exist. Provider lookups (M2) do not.
+- **M1 (core domain and calculator):** implementation complete. Product-owner decisions are pending before M3 ([exit report](docs/reviews/M1-exit-report.md)). The backend evaluation engine and API (`POST /v1/evaluations`, `GET /v1/reference`, `GET /health`) and the frontend scaffold exist. Lookup endpoints are described below.
 
-- **UI preview (early M3, branch `ui/evaluation-flow`):** the evaluation form and results screen work against the real backend ([plan](docs/plans/UI-preview-plan.md)). Provider lookups (routes, vehicles, fuel prices) are not built yet. Every input is entered by hand.
+- **Route-first preview (branch `ui/evaluation-flow`):** place search, routes on a map, vehicle selection (US and French datasets), reference energy prices and the estimate work locally ([direction](docs/product/route-first-direction.md), [providers](docs/adr/0010-route-first-lookups.md)). Search and routing use free public services that are not approved for public deployment. Manual entry remains available.
 
 ## Run the app locally
 
@@ -25,7 +25,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173/. If the API is not running, the page says it cannot reach the evaluation service and offers a retry.
+Open http://127.0.0.1:5173/. Place search, routing and map tiles need internet access. If the API is not running, the page says it cannot reach the evaluation service and offers a retry.
 
 ## Documents
 
