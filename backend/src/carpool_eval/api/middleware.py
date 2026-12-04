@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+import traceback
 import uuid
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any, Final
@@ -95,11 +96,12 @@ class SecurityMiddleware:
         state: dict[str, Any] = {"request_id": request_id, "errors": None}
         scope.setdefault("state", {})[STATE_KEY] = state
         started = time.perf_counter()
-        status_holder = {"status": 500}
+        status_holder: dict[str, Any] = {"status": 500, "started": False}
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 status_holder["status"] = message["status"]
+                status_holder["started"] = True
                 headers = [
                     (name, value)
                     for name, value in message.get("headers", [])
@@ -124,6 +126,29 @@ class SecurityMiddleware:
 
         try:
             await self.app(scope, replay, send_with_headers)
+        except Exception as exc:  # noqa: BLE001 - last-resort handler (review Q-55)
+            # Handled here, inside the header-adding wrapper, so a 500 still carries the
+            # security headers and request id. Only the exception type and code locations are
+            # logged: exception messages could contain submitted values (ADR-0005).
+            state["exception"] = type(exc).__name__
+            _logger.error(  # noqa: TRY400 - no traceback text: messages may hold values
+                json.dumps(
+                    {
+                        "event": "unhandled_exception",
+                        "request_id": request_id,
+                        "exception": type(exc).__name__,
+                        "frames": [
+                            f"{frame.filename}:{frame.lineno}:{frame.name}"
+                            for frame in traceback.extract_tb(exc.__traceback__)
+                        ],
+                    },
+                    separators=(",", ":"),
+                )
+            )
+            if not status_holder["started"]:
+                await _send_problem(
+                    send_with_headers, 500, "internal_error", "Unexpected server error."
+                )
         finally:
             self._log(scope, state, status_holder["status"], started)
 

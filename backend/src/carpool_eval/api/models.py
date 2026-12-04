@@ -25,9 +25,11 @@ from carpool_eval.domain.numbers import is_decimal_string
 CURRENCIES_CONTEXT_KEY: Final = "currencies"
 
 _DATE_PATTERN: Final = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-# RFC 3339 date-time (contract ``format: date-time``).
+# RFC 3339 date-time (contract ``format: date-time``) in the exact forms of spec 5.4 (Q-52, Q-57):
+# hours 00-23, minutes and seconds 00-59 (no leap second), offsets up to 23:59.
 _DATE_TIME_PATTERN: Final = re.compile(
-    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})"
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?"
+    r"(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
 )
 _PROVIDER_ID_PATTERN: Final = re.compile(r"[a-z0-9_.-]{1,64}")
 

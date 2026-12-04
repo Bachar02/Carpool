@@ -53,11 +53,6 @@ async def _http_exception_handler(request: Request, exc: Exception) -> Response:
     return response
 
 
-async def _unhandled_exception_handler(request: Request, exc: Exception) -> Response:
-    # Never include stack traces or inputs in the response (contract InternalError).
-    return problem_response(500, "internal_error", "Unexpected server error.")
-
-
 def create_app(*, settings: Settings | None = None, clock: Clock | None = None) -> FastAPI:
     """Build the ASGI application. ``clock`` returns an aware UTC ``datetime``."""
     resolved = settings if settings is not None else load_settings()
@@ -75,7 +70,8 @@ def create_app(*, settings: Settings | None = None, clock: Clock | None = None) 
     setattr(app.state, SERVICE_STATE_KEY, service)
     app.include_router(router)
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
-    app.add_exception_handler(Exception, _unhandled_exception_handler)
+    # Unhandled exceptions are turned into a 500 problem by SecurityMiddleware, so the
+    # response keeps the security headers (review Q-55).
     app.add_middleware(SecurityMiddleware)
     return app
 

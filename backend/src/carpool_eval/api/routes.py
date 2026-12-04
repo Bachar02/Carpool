@@ -60,9 +60,27 @@ def _reject_constant(name: str) -> None:
     raise MalformedJsonError(f"non-standard JSON constant {name}")
 
 
+MAX_INTEGER_DIGITS: Final = 20
+"""Integers longer than this are far outside every integer field's range (occupant_count is
+2-8). They are replaced by a same-signed 10^20 so validation reports the right code, without
+ever converting thousands of digits (CPython limits int() to 4300 digits; review Q-56)."""
+
+
+def _parse_bounded_int(text: str) -> int:
+    digits = text.removeprefix("-")
+    if len(digits) <= MAX_INTEGER_DIGITS:
+        return int(text)
+    surrogate = 10**MAX_INTEGER_DIGITS
+    return -surrogate if text.startswith("-") else surrogate
+
+
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
+        try:
+            key.encode("utf-8")
+        except UnicodeEncodeError:  # a key escaping a lone UTF-16 surrogate (review Q-59)
+            raise MalformedJsonError("object key is not valid Unicode") from None
         if key in result:
             raise MalformedJsonError("duplicate object key")
         result[key] = value
@@ -73,8 +91,13 @@ def parse_json_object(body: bytes) -> dict[str, Any]:
     """Strict JSON: UTF-8, no NaN/Infinity, no duplicate keys, top level must be an object."""
     try:
         text = body.decode("utf-8")
-        value = json.loads(text, parse_constant=_reject_constant, object_pairs_hook=_unique_object)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        value = json.loads(
+            text,
+            parse_constant=_reject_constant,
+            parse_int=_parse_bounded_int,
+            object_pairs_hook=_unique_object,
+        )
+    except (ValueError, RecursionError) as exc:  # includes JSON and Unicode decode errors
         raise MalformedJsonError("body is not valid JSON") from exc
     if not isinstance(value, dict):
         raise MalformedJsonError("body must be a JSON object")

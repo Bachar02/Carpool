@@ -177,9 +177,11 @@ M1 clarifications (Agent 3, 2026-12-04). These cover cases the rules above left 
 
 - A value of the wrong JSON type where an enum string is expected (e.g. `5` for a unit) is `invalid_type`. A string that is not a known value stays `unsupported_value`.
 - A `provider_id` that does not match the contract pattern or length, or a `retrieved_at` that is not an RFC 3339 date-time, is `invalid_type` (consistent with malformed dates).
-- A body that is not strict JSON gives HTTP 400 `malformed_request`: invalid UTF-8, duplicate object keys, `NaN`/`Infinity`, nesting too deep to parse, or a top level that is not an object.
+- A body that is not strict JSON gives HTTP 400 `malformed_request`: invalid UTF-8, duplicate object keys, `NaN`/`Infinity`, nesting too deep to parse, an object key that escapes a lone UTF-16 surrogate (review Q-59), or a top level that is not an object.
+- A JSON integer token longer than 20 digits is valid JSON. It is treated as a same-signed value of magnitude 10^20, so it gets the field's ordinary code (`value_out_of_range` for `occupant_count`) and never HTTP 500 (review Q-56).
 - The name of an unknown field appears in its pointer (RFC 6901-escaped); its value never does.
-- `retrieved_at` accepts exactly `YYYY-MM-DDTHH:MM:SS[.fraction](Z|±hh:mm)`, with `T`/`t` and `Z`/`z` accepted in either case and seconds `00`–`59`. A leap second (`:60`) or a space instead of `T` is `invalid_type`. It is provenance metadata with no effect on the calculation (review Q-52).
+- `retrieved_at` accepts exactly `YYYY-MM-DDTHH:MM:SS[.fraction](Z|±hh:mm)`, with `T`/`t` and `Z`/`z` accepted in either case, hours `00`–`23`, minutes and seconds `00`–`59`, and offsets with hours `00`–`23` and minutes `00`–`59` (review Q-57). A leap second (`:60`) or a space instead of `T` is `invalid_type`. It is provenance metadata with no effect on the calculation (review Q-52).
+- `date_in_future` (an `observed_on` more than one day after the evaluation date) is decided without computing any date after the evaluation date, so it also works on 9999-12-31 (review Q-61).
 - The consumption value, including `0`, is checked only in phase 3 (as in X05), so it is not reported when any phase 1–2 error exists (review Q-54).
 - The consumption hard-range check depends only on the energy type and the consumption unit. It runs when the consumption unit is compatible, even if `/energy_price/per_unit` is incompatible, and both errors are reported (review Q-51).
 

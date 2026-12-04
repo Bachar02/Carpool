@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from enum import StrEnum
 from fractions import Fraction
 
@@ -101,7 +101,8 @@ def is_price_stale(observed_on: date, evaluation_date: date) -> bool:
 
 def is_price_date_in_future(observed_on: date, evaluation_date: date) -> bool:
     """True when ``observed_on`` is later than the evaluation date plus the 1-day tolerance."""
-    return observed_on > evaluation_date + timedelta(days=FUTURE_PRICE_TOLERANCE_DAYS)
+    # A day difference, so the last representable date cannot overflow (review Q-61).
+    return (observed_on - evaluation_date).days > FUTURE_PRICE_TOLERANCE_DAYS
 
 
 # ---------------------------------------------------------------- plausibility (§5.2)

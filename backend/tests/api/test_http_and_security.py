@@ -170,11 +170,62 @@ def test_unexpected_exception_is_generic_500(monkeypatch: pytest.MonkeyPatch) ->
         raise RuntimeError("internal detail that must not leak")
 
     monkeypatch.setattr(type(service), "evaluate", explode)
-    client = TestClient(app, raise_server_exceptions=False)
+    # Default TestClient re-raises server exceptions: passing proves the middleware handled it.
+    client = TestClient(app)
     response = post_json(client, base_request())
     assert_problem(response, 500, "internal_error")
+    assert_security_headers(response)  # review Q-55
     assert "internal detail" not in response.text
     assert "Traceback" not in response.text
+
+
+def test_unexpected_exception_is_logged_without_its_message(
+    monkeypatch: pytest.MonkeyPatch, request_log: pytest.LogCaptureFixture
+) -> None:
+    app = create_app(settings=load_settings({"CARPOOL_ENV": "test"}))
+
+    def explode(*_: object) -> None:
+        raise RuntimeError("SECRET-EXCEPTION-TEXT")
+
+    monkeypatch.setattr(type(app.state.evaluation_service), "evaluate", explode)
+    post_json(TestClient(app), base_request())
+    messages = [json.loads(r.getMessage()) for r in request_log.records]
+    events = {m["event"]: m for m in messages}
+    assert events["unhandled_exception"]["exception"] == "RuntimeError"
+    assert events["request"]["status"] == 500
+    assert "SECRET-EXCEPTION-TEXT" not in request_log.text
+    assert all("SECRET" not in r.getMessage() for r in request_log.records)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"\\ud800": 1}',  # lone high surrogate in a key (review Q-59)
+        b'{"trip": {"\\udfff": 1}}',  # lone low surrogate in a nested key
+    ],
+)
+def test_key_with_lone_surrogate_is_400(client: TestClient, body: bytes) -> None:
+    response = client.post(
+        "/v1/evaluations", content=body, headers={"content-type": "application/json"}
+    )
+    assert_problem(response, 400, "malformed_request")
+
+
+@pytest.mark.parametrize(("digits", "sign"), [(21, ""), (5000, ""), (5000, "-")])
+def test_huge_occupant_count_is_out_of_range_not_500(
+    client: TestClient, digits: int, sign: str
+) -> None:
+    request = json.dumps(base_request())
+    count = json.dumps(base_request()["occupancy"]["occupant_count"])
+    body = request.replace(f'"occupant_count": {count}', f'"occupant_count": {sign}{"9" * digits}')
+    assert body != request
+    response = client.post(
+        "/v1/evaluations", content=body, headers={"content-type": "application/json"}
+    )
+    assert_problem(response, 422, "validation_failed")
+    assert response.json()["errors"] == [
+        {"pointer": "/occupancy/occupant_count", "code": "value_out_of_range"}
+    ]
 
 
 # ---------------------------------------------------------------- headers, CORS, request id
