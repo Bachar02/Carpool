@@ -1,0 +1,165 @@
+openapi: 3.1.0
+info:
+  title: Carpool Price Evaluator - consumption prediction API
+  version: 0.1.0
+  summary: Route-adjusted energy consumption prediction (experimental). See ADR-0011.
+  description: |
+    Pre-release. A prediction never changes POST /v1/evaluations. The client may copy
+    `consumption` into an evaluation with basis `estimate` and source
+    {kind: provider, provider_id: <model.id>, retrieved_at: <generated_at>}.
+    Conventions follow openapi.yaml: decimals are strings, strict validation, unknown fields
+    rejected, RFC 9457 problems, 16 KiB body limit, same security headers. No places or
+    coordinates are accepted here.
+  license: { name: Proprietary (TBD by product owner), identifier: LicenseRef-TBD }
+servers: [{ url: /api }]
+paths:
+  /v1/predictions:
+    post:
+      operationId: predictConsumption
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PredictionRequest' }
+      responses:
+        '200':
+          description: |
+            status=predicted, or status=unavailable with a reason (not an error: the client keeps
+            the rating-based estimate).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PredictionResponse' }
+        default:
+          description: 422 validation_failed and the generic problems of openapi.yaml.
+          content:
+            application/problem+json:
+              schema: { type: object }
+components:
+  schemas:
+    PredictionRequest:
+      type: object
+      additionalProperties: false
+      required: [vehicle, route]
+      properties:
+        vehicle:
+          type: object
+          additionalProperties: false
+          required: [powertrain, consumption, rating_cycle]
+          properties:
+            powertrain: { type: string, enum: [petrol, diesel, lpg, electric, hybrid, plug_in_hybrid] }
+            consumption:
+              type: object
+              additionalProperties: false
+              required: [value, unit]
+              properties:
+                value: { type: string, description: openapi.yaml DecimalString, greater than 0 }
+                unit: { type: string, description: A ConsumptionUnit of openapi.yaml }
+            rating_cycle:
+              type: string
+              enum: [epa_label, wltp, none]
+              description: none = not an official rating (user's own figure); no prediction is made.
+        route:
+          type: object
+          additionalProperties: false
+          required: [distance_km, duration_seconds]
+          properties:
+            distance_km: { type: string, description: 'DecimalString, 0 < d <= 20000' }
+            duration_seconds: { type: integer, minimum: 1, maximum: 10000000 }
+            ascent_m: { type: string, description: 'DecimalString, <= 100000; only with descent_m' }
+            descent_m: { type: string, description: 'DecimalString, <= 100000; only with ascent_m' }
+        conditions:
+          type: object
+          additionalProperties: false
+          properties:
+            outside_temperature_c:
+              type: string
+              pattern: '^-?(0|[1-9][0-9]?)(\.[0-9])?$'
+              description: -50 to 60. Optional, user provided.
+        occupant_count: { type: integer, minimum: 1, maximum: 8, description: Including the driver. }
+    PredictionResponse:
+      type: object
+      additionalProperties: false
+      required: [status, generated_at]
+      properties:
+        status: { type: string, enum: [predicted, unavailable] }
+        generated_at: { type: string, format: date-time }
+        reason:
+          type: string
+          enum: [unsupported_powertrain, needs_official_rating, model_not_available]
+          description: Present only when unavailable. All properties below only when predicted.
+        model: { $ref: '#/components/schemas/Model' }
+        consumption: { $ref: '#/components/schemas/Quantity', description: l_per_100km, 2 decimals }
+        energy: { $ref: '#/components/schemas/Quantity', description: unit l, 2 decimals }
+        rated_consumption: { $ref: '#/components/schemas/Quantity', description: Rating in l_per_100km, 2 decimals }
+        average_speed_kmh: { type: string, description: distance / modelled duration, 1 decimal }
+        range:
+          type: object
+          additionalProperties: false
+          required: [low, high, coverage_percent, kind]
+          description: Omitted when the model has no measured interval for this trip.
+          properties:
+            low: { $ref: '#/components/schemas/Quantity' }
+            high: { $ref: '#/components/schemas/Quantity' }
+            coverage_percent: { type: integer }
+            kind: { type: string, const: trip_variation }
+        factors:
+          type: array
+          description: |
+            Only effects actually applied, in order. Effects multiply (speed, temperature) or add
+            (climb), so percentages need not sum.
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, effect_percent]
+            properties:
+              code: { type: string, enum: [route_speed, temperature, elevation] }
+              effect_percent: { type: string, description: 'Signed, 1 decimal, e.g. -8.4 or 3.0' }
+        inputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, origin]
+            properties:
+              name:
+                type: string
+                enum: [rated_consumption, distance, duration, elevation, temperature, traffic,
+                       vehicle_mass, occupants]
+              origin: { type: string, enum: [supplied, assumed, unavailable, not_used] }
+        limitations:
+          type: array
+          items:
+            type: string
+            enum: [experimental_model, single_region_training_data, no_live_traffic,
+                   speed_outside_training_range, distance_outside_training_range,
+                   temperature_outside_training_range, elevation_physics_unvalidated,
+                   temperature_not_provided, vehicle_specific_bias_not_covered]
+    Quantity:
+      type: object
+      additionalProperties: false
+      required: [value, unit]
+      properties:
+        value: { type: string }
+        unit: { type: string }
+    Model:
+      type: object
+      additionalProperties: false
+      required: [id, version, kind, maturity, dataset_name, dataset_url, dataset_licence]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9_.-]+$' }
+        version: { type: string }
+        kind: { type: string, enum: [physics_informed_regression, machine_learning] }
+        maturity: { type: string, enum: [experimental, validated] }
+        dataset_name: { type: string }
+        dataset_url: { type: string }
+        dataset_licence: { type: string }
+        evaluation:
+          type: object
+          additionalProperties: false
+          description: Held-out vehicles, vehicle level removed. Mean absolute percentage error.
+          required: [rating_only_mape_percent, model_mape_percent, held_out_trips, held_out_vehicles]
+          properties:
+            rating_only_mape_percent: { type: string }
+            model_mape_percent: { type: string }
+            held_out_trips: { type: integer }
+            held_out_vehicles: { type: integer }

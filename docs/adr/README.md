@@ -13,5 +13,7 @@
 | [0007](0007-security-baseline.md) | Web and API security baseline | Accepted (2026-12-03) |
 | [0008](0008-m1-development-tooling.md) | M1 development tooling additions | Accepted (2026-12-04) |
 | [0009](0009-m1-tooling-and-api-header-amendments.md) | M1 amendments: TestClient HTTP library, API response CSP | Accepted (2026-12-04) |
+| [0010](0010-route-first-lookups.md) | Lookup providers, map tiles and place privacy | Accepted (local only) |
+| [0011](0011-consumption-prediction.md) | Consumption prediction component | Accepted (experimental) |
 
 Template: **Status · Context · Decision · Consequences · Alternatives considered**.
