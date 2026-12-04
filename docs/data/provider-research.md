@@ -12,6 +12,7 @@ Labels used below:
 
 **Focused research (2026-12-04, M2 preparation):**
 
+- [research/route-first-providers.md](research/route-first-providers.md): recommended stack for the route-first milestone, with live probes. It is newer than the tables below where they differ.
 - [research/fuel-price-open-data.md](research/fuel-price-open-data.md): per-country fuel-price sources (R-01).
 - [research/routing-licensing.md](research/routing-licensing.md): routing engines, ODbL and hosted-API caching terms, with options for decision 7 (R-02).
 - [research/phev-and-consumption-evidence.md](research/phev-and-consumption-evidence.md) §1a: EEA retry and ADEME PHEV analysis (Q-44).
