@@ -272,11 +272,11 @@ def test_huge_integer_occupant_count_is_out_of_range(client: TestClient) -> None
 
 
 def test_error_bodies_never_echo_submitted_values(client: TestClient) -> None:
-    secret = "SECRET-VALUE-4711"
-    request = mutated(["trip", "distance", "value"], secret)
-    request[secret] = secret
+    marker = "SECRET-VALUE-4711"
+    request = mutated(["trip", "distance", "value"], marker)
+    request[marker] = marker
     response = post_json(client, request)
     assert response.status_code == 422
     # The unknown field's *name* is part of its pointer by design; its value never appears.
-    body = response.text.replace(f"/{secret}", "")
-    assert secret not in body
+    body = response.text.replace(f"/{marker}", "")
+    assert marker not in body
