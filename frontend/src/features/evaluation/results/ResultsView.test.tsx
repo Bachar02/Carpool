@@ -31,7 +31,9 @@ describe('ResultsView', () => {
     const { consoleError, container } = renderResult(resultOf(id));
     expect(consoleError).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 2, name: 'Your estimate' })).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/\b[a-z]+_[a-z_]+\b/);
+    // Provider identifiers are provenance and are shown as the backend sends them.
+    const text = container.textContent.replaceAll('mock_router', '');
+    expect(text).not.toMatch(/\b[a-z]+_[a-z_]+\b/);
     expect(container.textContent).not.toMatch(/NaN|undefined|null/);
   });
 

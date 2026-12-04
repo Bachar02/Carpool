@@ -11,6 +11,10 @@ import type {
   FieldError,
   ReferenceData,
 } from '../../../api/types';
+import type { LookupApi, Route } from '../../../api/lookups';
+import { PriceSuggestions } from '../../price/PriceSuggestions';
+import { VehiclePicker, type VehicleSelection } from '../../vehicle/VehiclePicker';
+import { RouteFacts } from '../../journey/RouteFacts';
 import { createCurrencyNamer } from '../../../format';
 import {
   BASIS_MESSAGES,
@@ -37,6 +41,10 @@ import {
   EXPENSE_KINDS,
   EXPENSE_ROW_NUMBERS,
   OCCUPANT_OPTIONS,
+  applyPriceReference,
+  applyVariant,
+  clearVariant,
+  editPrice,
   effectiveAdvertisedCurrency,
   energyTypeOptions,
   newExpenseRow,
@@ -57,6 +65,18 @@ export interface EvaluationFormProps {
   hasResult: boolean;
   /** Submission status shown next to the submit button (e.g. a failure alert). */
   status?: ReactNode;
+  lookups: LookupApi | null;
+  /** `manual`: the user types the distance; otherwise it is the selected route's. */
+  trip: {
+    manual: boolean;
+    route: Route | undefined;
+    onManual: () => void;
+    onDistanceChange: (patch: Partial<Pick<FormState, 'distanceValue' | 'distanceUnit'>>) => void;
+  };
+  /** ISO country of the departure place, for price references. */
+  country: string | undefined;
+  vehicle: VehicleSelection;
+  onVehicle: (vehicle: VehicleSelection) => void;
 }
 
 function SectionHeading({ id, step, title }: { id: string; step: string; title: string }) {
@@ -80,6 +100,11 @@ export function EvaluationForm({
   submitting,
   hasResult,
   status,
+  lookups,
+  trip,
+  country,
+  vehicle,
+  onVehicle,
 }: EvaluationFormProps) {
   const intl = useIntl();
   const fmt = useFormat();
@@ -112,6 +137,19 @@ export function EvaluationForm({
     (key) => key === 'expenses' || key.startsWith('expense.'),
   );
   const [expensesOpen, setExpensesOpen] = useState(false);
+  const { variant } = vehicle;
+  const vehicleErrors =
+    err.energyType !== undefined ||
+    err.consumptionValue !== undefined ||
+    err.consumptionUnit !== undefined ||
+    err.consumptionBasis !== undefined;
+  // The figures are shown when the user must or wants to give them.
+  const showFigures =
+    lookups === null ||
+    vehicle.mode === 'manual' ||
+    vehicle.override ||
+    vehicleErrors ||
+    (variant !== null && (variant.consumption === undefined || variant.energy_type === undefined));
   const showExpenses = expensesOpen || expenseErrorsPresent;
 
   const currencyOptions: SelectOption[] = useMemo(() => {
@@ -145,6 +183,20 @@ export function EvaluationForm({
     (value: FormState[K]) => {
       onEdit((current) => ({ ...current, [key]: value }), [touched]);
     };
+  /** Any edit of a vehicle figure makes the consumption user-entered. */
+  const setFigure =
+    <K extends 'consumptionValue' | 'consumptionUnit' | 'consumptionBasis'>(key: K) =>
+    (value: FormState[K]) => {
+      // Keep the fields open while the user is typing, even once a server error clears.
+      if (!vehicle.override) onVehicle({ ...vehicle, override: true });
+      onEdit((current) => ({ ...current, [key]: value, consumptionSource: undefined }), [key]);
+    };
+  const setPrice = <K extends 'priceAmount' | 'priceCurrency' | 'pricePerUnit' | 'observedOn'>(
+    key: K,
+    value: FormState[K],
+  ) => {
+    onEdit((current) => editPrice(current, { [key]: value }), [key]);
+  };
 
   return (
     <form className="evaluation-form" noValidate onSubmit={handleSubmit} aria-busy={submitting}>
@@ -154,139 +206,204 @@ export function EvaluationForm({
         <FormattedMessage id="form.intro" />
       </p>
 
-      {/* 1. Trip */}
+      {/* 1. Distance: from the route, or typed by the user */}
       <section className="form-section" aria-labelledby={`${ids}-trip`}>
         <SectionHeading id={`${ids}-trip`} step="1" title="form.section.trip" />
-        <TextField
-          fieldKey="distanceValue"
-          label={<FormattedMessage id="form.distance.label" />}
-          value={form.distanceValue}
-          onChange={set('distanceValue', 'distanceValue')}
-          error={err.distanceValue}
-          decimal
-          hint={
-            <FormattedMessage
-              id="form.distance.hint"
-              values={{ max: fmt.decimal(reference.bounds.max_distance_km) }}
-            />
-          }
-          secondaryErrors={[{ fieldKey: 'distanceUnit', error: err.distanceUnit }]}
-          adornment={
-            <SelectField
-              fieldKey="distanceUnit"
-              label={<FormattedMessage id="form.distance.unit" />}
-              hideLabel
-              value={form.distanceUnit}
-              options={DISTANCE_UNITS.map((unit) => ({
-                value: unit,
-                label: t(DISTANCE_UNIT_MESSAGES[unit]),
-              }))}
-              onChange={(value) => {
-                set('distanceUnit', 'distanceUnit')(value as DistanceUnit);
-              }}
-              error={err.distanceUnit}
-              className="select-field--unit"
-            />
-          }
-        />
+        {trip.manual ? (
+          <TextField
+            fieldKey="distanceValue"
+            label={<FormattedMessage id="form.distance.label" />}
+            value={form.distanceValue}
+            onChange={(value) => {
+              trip.onDistanceChange({ distanceValue: value });
+            }}
+            error={err.distanceValue}
+            decimal
+            hint={
+              <FormattedMessage
+                id="form.distance.hint"
+                values={{ max: fmt.decimal(reference.bounds.max_distance_km) }}
+              />
+            }
+            secondaryErrors={[{ fieldKey: 'distanceUnit', error: err.distanceUnit }]}
+            adornment={
+              <SelectField
+                fieldKey="distanceUnit"
+                label={<FormattedMessage id="form.distance.unit" />}
+                hideLabel
+                value={form.distanceUnit}
+                options={DISTANCE_UNITS.map((unit) => ({
+                  value: unit,
+                  label: t(DISTANCE_UNIT_MESSAGES[unit]),
+                }))}
+                onChange={(value) => {
+                  trip.onDistanceChange({ distanceUnit: value as DistanceUnit });
+                }}
+                error={err.distanceUnit}
+                className="select-field--unit"
+              />
+            }
+          />
+        ) : (
+          <div className="recap" id={fieldDomId('distanceValue')} tabIndex={-1}>
+            {trip.route === undefined ? (
+              <p>
+                <FormattedMessage id="form.distance.noRoute" />
+              </p>
+            ) : (
+              <>
+                <RouteFacts route={trip.route} />
+                <p className="field__hint">
+                  <FormattedMessage id="form.distance.fromRoute" />
+                </p>
+              </>
+            )}
+            <InlineError fieldKey="distanceValue" error={err.distanceValue} />
+            <button type="button" className="link-button" onClick={trip.onManual}>
+              <FormattedMessage id="journey.manual.instead" />
+            </button>
+          </div>
+        )}
       </section>
 
       {/* 2. Vehicle */}
       <section className="form-section" aria-labelledby={`${ids}-vehicle`}>
         <SectionHeading id={`${ids}-vehicle`} step="2" title="form.section.vehicle" />
-        <ChoiceGroup<EnergyType>
-          fieldKey="energyType"
-          name={`${ids}-energy-type`}
-          legend={<FormattedMessage id="form.energyType.label" />}
-          variant="segmented"
-          value={form.energyType}
-          options={reference.energy_types.map(({ energy_type: energyType }) => ({
-            value: energyType,
-            label: <FormattedMessage id={ENERGY_TYPE_MESSAGES[energyType]} />,
-          }))}
-          onChange={(energyType) => {
-            onEdit(
-              (current) => withEnergyType(current, reference, energyType),
-              ['energyType', 'consumptionUnit', 'pricePerUnit'],
-            );
-          }}
-          error={err.energyType}
-        />
-        <TextField
-          fieldKey="consumptionValue"
-          label={<FormattedMessage id="form.consumption.label" />}
-          value={form.consumptionValue}
-          onChange={set('consumptionValue', 'consumptionValue')}
-          error={err.consumptionValue}
-          decimal
-          hint={
-            typical === undefined ? undefined : (
-              <FormattedMessage
-                id="form.consumption.hint"
-                values={{
-                  min: fmt.decimal(typical.typical_min),
-                  max: fmt.decimal(typical.typical_max),
-                  unit: <FormattedMessage id={CONSUMPTION_UNIT_MESSAGES[form.consumptionUnit]} />,
-                }}
-              />
-            )
-          }
-          secondaryErrors={[{ fieldKey: 'consumptionUnit', error: err.consumptionUnit }]}
-          adornment={
-            <SelectField
-              fieldKey="consumptionUnit"
-              label={<FormattedMessage id="form.consumption.unit" />}
-              hideLabel
-              value={form.consumptionUnit}
-              options={consumptionUnits.map((unit) => ({
-                value: unit,
-                label: t(CONSUMPTION_UNIT_MESSAGES[unit]),
+        {lookups === null ? null : (
+          <VehiclePicker
+            api={lookups}
+            selection={vehicle}
+            overridden={form.consumptionSource === undefined}
+            onChange={(next, variantChanged) => {
+              onVehicle(next);
+              if (!variantChanged) return;
+              const chosen = next.variant;
+              onEdit(
+                (current) =>
+                  chosen === null
+                    ? clearVariant(current)
+                    : applyVariant(current, reference, chosen),
+                ['energyType', 'consumptionValue', 'consumptionUnit', 'consumptionBasis'],
+              );
+            }}
+          />
+        )}
+        {showFigures ? (
+          <>
+            <ChoiceGroup<EnergyType>
+              fieldKey="energyType"
+              name={`${ids}-energy-type`}
+              legend={<FormattedMessage id="form.energyType.label" />}
+              variant="segmented"
+              value={form.energyType}
+              options={reference.energy_types.map(({ energy_type: energyType }) => ({
+                value: energyType,
+                label: <FormattedMessage id={ENERGY_TYPE_MESSAGES[energyType]} />,
               }))}
-              onChange={(value) => {
-                set('consumptionUnit', 'consumptionUnit')(value as ConsumptionUnit);
+              onChange={(energyType) => {
+                onEdit(
+                  (current) => withEnergyType(current, reference, energyType),
+                  ['energyType', 'consumptionUnit', 'pricePerUnit'],
+                );
               }}
-              error={err.consumptionUnit}
-              className="select-field--unit"
+              error={err.energyType}
             />
-          }
-        />
-        <ChoiceGroup<ConsumptionBasis>
-          fieldKey="consumptionBasis"
-          name={`${ids}-basis`}
-          legend={<FormattedMessage id="form.basis.label" />}
-          variant="cards"
-          value={form.consumptionBasis}
-          options={reference.consumption_bases.map((entry) => ({
-            value: entry.basis,
-            label: <FormattedMessage id={BASIS_MESSAGES[entry.basis].label} />,
-            help: (
-              <>
-                <FormattedMessage id={BASIS_MESSAGES[entry.basis].help} />{' '}
-                <span className="choice__meta">
+            <TextField
+              fieldKey="consumptionValue"
+              label={<FormattedMessage id="form.consumption.label" />}
+              value={form.consumptionValue}
+              onChange={setFigure('consumptionValue')}
+              error={err.consumptionValue}
+              decimal
+              hint={
+                typical === undefined ? undefined : (
                   <FormattedMessage
-                    id="form.basis.band"
+                    id="form.consumption.hint"
                     values={{
-                      lower: fmt.decimal(entry.lower_pct),
-                      upper: fmt.decimal(entry.upper_pct),
+                      min: fmt.decimal(typical.typical_min),
+                      max: fmt.decimal(typical.typical_max),
+                      unit: (
+                        <FormattedMessage id={CONSUMPTION_UNIT_MESSAGES[form.consumptionUnit]} />
+                      ),
                     }}
                   />
-                </span>
-              </>
-            ),
-          }))}
-          onChange={set('consumptionBasis', 'consumptionBasis')}
-          error={err.consumptionBasis}
-        />
+                )
+              }
+              secondaryErrors={[{ fieldKey: 'consumptionUnit', error: err.consumptionUnit }]}
+              adornment={
+                <SelectField
+                  fieldKey="consumptionUnit"
+                  label={<FormattedMessage id="form.consumption.unit" />}
+                  hideLabel
+                  value={form.consumptionUnit}
+                  options={consumptionUnits.map((unit) => ({
+                    value: unit,
+                    label: t(CONSUMPTION_UNIT_MESSAGES[unit]),
+                  }))}
+                  onChange={(value) => {
+                    setFigure('consumptionUnit')(value as ConsumptionUnit);
+                  }}
+                  error={err.consumptionUnit}
+                  className="select-field--unit"
+                />
+              }
+            />
+            <ChoiceGroup<ConsumptionBasis>
+              fieldKey="consumptionBasis"
+              name={`${ids}-basis`}
+              legend={<FormattedMessage id="form.basis.label" />}
+              variant="cards"
+              value={form.consumptionBasis}
+              options={reference.consumption_bases.map((entry) => ({
+                value: entry.basis,
+                label: <FormattedMessage id={BASIS_MESSAGES[entry.basis].label} />,
+                help: (
+                  <>
+                    <FormattedMessage id={BASIS_MESSAGES[entry.basis].help} />{' '}
+                    <span className="choice__meta">
+                      <FormattedMessage
+                        id="form.basis.band"
+                        values={{
+                          lower: fmt.decimal(entry.lower_pct),
+                          upper: fmt.decimal(entry.upper_pct),
+                        }}
+                      />
+                    </span>
+                  </>
+                ),
+              }))}
+              onChange={setFigure('consumptionBasis')}
+              error={err.consumptionBasis}
+            />
+          </>
+        ) : null}
       </section>
 
       {/* 3. Energy price */}
       <section className="form-section" aria-labelledby={`${ids}-price`}>
         <SectionHeading id={`${ids}-price`} step="3" title="form.section.price" />
+        {lookups === null ? null : (
+          <PriceSuggestions
+            api={lookups}
+            country={country}
+            energyType={form.energyType}
+            currentCurrency={form.priceCurrency}
+            applied={form.priceReference}
+            onApply={(price) => {
+              onEdit(
+                (current) => applyPriceReference(current, price),
+                ['priceAmount', 'priceCurrency', 'pricePerUnit', 'observedOn'],
+              );
+            }}
+          />
+        )}
         <TextField
           fieldKey="priceAmount"
           label={<FormattedMessage id="form.price.label" />}
           value={form.priceAmount}
-          onChange={set('priceAmount', 'priceAmount')}
+          onChange={(value) => {
+            setPrice('priceAmount', value);
+          }}
           error={err.priceAmount}
           decimal
           hint={<FormattedMessage id="form.price.hint" />}
@@ -294,15 +411,17 @@ export function EvaluationForm({
             { fieldKey: 'priceCurrency', error: err.priceCurrency },
             { fieldKey: 'pricePerUnit', error: err.pricePerUnit },
           ]}
-          prefix={<bdi>{form.priceCurrency}</bdi>}
+          prefix={form.priceCurrency === '' ? undefined : <bdi>{form.priceCurrency}</bdi>}
         />
         <div className="field-pair">
           <SelectField
             fieldKey="priceCurrency"
             label={<FormattedMessage id="form.price.currency" />}
             value={form.priceCurrency}
-            options={currencyOptions}
-            onChange={set('priceCurrency', 'priceCurrency')}
+            options={[{ value: '', label: t('form.currency.choose') }, ...currencyOptions]}
+            onChange={(value) => {
+              setPrice('priceCurrency', value);
+            }}
             error={err.priceCurrency}
           />
           <SelectField
@@ -314,7 +433,7 @@ export function EvaluationForm({
               label: t(ENERGY_UNIT_PER_MESSAGES[unit]),
             }))}
             onChange={(value) => {
-              set('pricePerUnit', 'pricePerUnit')(value as EnergyUnit);
+              setPrice('pricePerUnit', value as EnergyUnit);
             }}
             error={err.pricePerUnit}
           />
@@ -325,7 +444,9 @@ export function EvaluationForm({
           optional
           label={<FormattedMessage id="form.observedOn.label" />}
           value={form.observedOn}
-          onChange={set('observedOn', 'observedOn')}
+          onChange={(value) => {
+            setPrice('observedOn', value);
+          }}
           error={err.observedOn}
           hint={<FormattedMessage id="form.observedOn.hint" />}
           className="field--date"
@@ -413,7 +534,14 @@ export function EvaluationForm({
             <p className="field__hint">
               <FormattedMessage
                 id="form.expenses.intro"
-                values={{ currency: <bdi>{form.priceCurrency}</bdi> }}
+                values={{
+                  currency:
+                    form.priceCurrency === '' ? (
+                      t('form.currency.notChosen')
+                    ) : (
+                      <bdi>{form.priceCurrency}</bdi>
+                    ),
+                }}
               />
             </p>
             <p className="callout callout--info">
@@ -553,7 +681,10 @@ export function EvaluationForm({
               label={<FormattedMessage id="field.advertisedCurrency" />}
               hideLabel
               value={effectiveAdvertisedCurrency(form)}
-              options={reference.currencies.map(({ code }) => ({ value: code, label: code }))}
+              options={[
+                { value: '', label: t('form.currency.chooseShort') },
+                ...reference.currencies.map(({ code }) => ({ value: code, label: code })),
+              ]}
               onChange={set('advertisedCurrency', 'advertisedCurrency')}
               error={err.advertisedCurrency}
               className="select-field--unit"

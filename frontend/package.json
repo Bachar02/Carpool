@@ -23,6 +23,7 @@
     "check": "npm run typecheck && npm run lint && npm test && npm run gen:api -- --check && npm run build && npm run check:dist"
   },
   "dependencies": {
+    "maplibre-gl": "^6.21.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-intl": "^12.2.3"

@@ -6,25 +6,14 @@ import { Value } from './presentation/useFormat';
 
 export function ReferenceSkeleton() {
   return (
-    <div className="workspace" aria-busy="true">
+    <div className="card card--form skeleton-group" aria-busy="true">
       <p className="visually-hidden" role="status">
         <FormattedMessage id="reference.loading" />
       </p>
-      <div className="workspace__form card card--form skeleton-group" aria-hidden="true">
-        <span className="skeleton skeleton--title" />
-        <span className="skeleton skeleton--line" />
-        <span className="skeleton skeleton--field" />
-        <span className="skeleton skeleton--field" />
-        <span className="skeleton skeleton--field" />
-        <span className="skeleton skeleton--field" />
-      </div>
-      <div className="workspace__results" aria-hidden="true">
-        <div className="results-panel card skeleton-group">
-          <span className="skeleton skeleton--title" />
-          <span className="skeleton skeleton--block" />
-          <span className="skeleton skeleton--line" />
-        </div>
-      </div>
+      <span className="skeleton skeleton--title" aria-hidden="true" />
+      <span className="skeleton skeleton--field" aria-hidden="true" />
+      <span className="skeleton skeleton--field" aria-hidden="true" />
+      <span className="skeleton skeleton--field" aria-hidden="true" />
     </div>
   );
 }

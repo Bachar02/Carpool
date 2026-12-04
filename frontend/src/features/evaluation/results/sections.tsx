@@ -18,6 +18,7 @@ import {
 import { NoteText } from '../presentation/NoteText';
 import { Value, useFormat } from '../presentation/useFormat';
 import { ConfidenceBadge } from './ConfidenceBadge';
+import type { TripContext } from './JourneySection';
 
 /** A message id that may be unknown to this client (new enum value): falls back to the raw code. */
 function Code({ id, code }: { id: string | undefined; code: string }) {
@@ -293,16 +294,42 @@ function SourceLabel({ kind }: { kind: string }) {
   );
 }
 
-function WithSource({ value, source }: { value: ReactNode; source: string }) {
+function WithSource({
+  value,
+  source,
+}: {
+  value: ReactNode;
+  source: { kind: string; provider_id?: string; retrieved_at?: string };
+}) {
+  const fmt = useFormat();
   return (
-    <FormattedMessage
-      id="provenance.withSource"
-      values={{ value, source: <SourceLabel kind={source} /> }}
-    />
+    <>
+      <FormattedMessage
+        id="provenance.withSource"
+        values={{ value, source: <SourceLabel kind={source.kind} /> }}
+      />
+      {source.provider_id === undefined || source.retrieved_at === undefined ? null : (
+        <span className="definition-list__sub">
+          <FormattedMessage
+            id="provenance.retrieved"
+            values={{
+              provider: <Value>{source.provider_id}</Value>,
+              date: fmt.timestamp(source.retrieved_at),
+            }}
+          />
+        </span>
+      )}
+    </>
   );
 }
 
-export function Provenance({ result }: { result: EvaluationResult }) {
+export function Provenance({
+  result,
+  context,
+}: {
+  result: EvaluationResult;
+  context?: TripContext | undefined;
+}) {
   const fmt = useFormat();
   const inputs = result.inputs_used;
   const price = inputs.energy_price;
@@ -318,7 +345,7 @@ export function Provenance({ result }: { result: EvaluationResult }) {
           </dt>
           <dd>
             <WithSource
-              source={inputs.distance.source.kind}
+              source={inputs.distance.source}
               value={
                 <Quantity
                   value={inputs.distance.value}
@@ -339,7 +366,7 @@ export function Provenance({ result }: { result: EvaluationResult }) {
           </dt>
           <dd>
             <WithSource
-              source={inputs.consumption.source.kind}
+              source={inputs.consumption.source}
               value={
                 <>
                   <Code
@@ -373,7 +400,7 @@ export function Provenance({ result }: { result: EvaluationResult }) {
           </dt>
           <dd>
             <WithSource
-              source={price.source.kind}
+              source={price.source}
               value={
                 <FormattedMessage
                   id="provenance.pricePer"
@@ -390,6 +417,13 @@ export function Provenance({ result }: { result: EvaluationResult }) {
                   id="provenance.observedOn"
                   values={{ date: fmt.date(price.observed_on) }}
                 />
+              </span>
+            )}
+            {context?.priceReference === undefined ? null : (
+              <span className="definition-list__sub">
+                <a href={context.priceReference.source_url} rel="noreferrer" target="_blank">
+                  <bdi>{context.priceReference.source_name}</bdi>
+                </a>
               </span>
             )}
           </dd>
@@ -428,7 +462,7 @@ export function Provenance({ result }: { result: EvaluationResult }) {
                 {inputs.additional_expenses.map((expense, index) => (
                   <li key={`${expense.kind}-${String(index)}`}>
                     <WithSource
-                      source={expense.source.kind}
+                      source={expense.source}
                       value={
                         <>
                           <Code

@@ -12,6 +12,7 @@ function e1Form(): FormState {
     consumptionValue: '6.5',
     consumptionBasis: 'official_rating',
     priceAmount: '1.80',
+    priceCurrency: 'EUR',
     occupantCount: 3,
     advertisedAmount: '15.00',
   };
@@ -25,7 +26,7 @@ describe('createInitialFormState', () => {
       energyType: 'gasoline',
       consumptionUnit: 'l_per_100km',
       consumptionBasis: null,
-      priceCurrency: 'EUR',
+      priceCurrency: '',
       pricePerUnit: 'l',
       occupantCount: null,
       costSharingMethod: reference.defaults.cost_sharing_method,
@@ -119,6 +120,7 @@ describe('buildRequest', () => {
   it('reports empty required fields with the contract code and pointers, without a request', () => {
     const form: FormState = {
       ...createInitialFormState(reference),
+      priceCurrency: 'EUR',
       expenses: [
         { id: 'a', kind: 'toll', amount: '3' },
         { id: 'b', kind: 'parking', amount: ' ' },

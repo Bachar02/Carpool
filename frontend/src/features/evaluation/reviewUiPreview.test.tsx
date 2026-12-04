@@ -36,6 +36,7 @@ function completeForm(): FormState {
     consumptionValue: '6.5',
     consumptionBasis: 'measured',
     priceAmount: '1.85',
+    priceCurrency: 'EUR',
     occupantCount: 4,
   };
 }

@@ -20,10 +20,14 @@ export function BrandMark() {
 export interface AppShellProps {
   /** From the reference data, when available. */
   versions: { methodology: string; contract: string } | undefined;
+  /** The journey search: the centrepiece of the landing. */
+  search: ReactNode;
+  /** True once a journey has been started; the hero then makes room. */
+  started: boolean;
   children: ReactNode;
 }
 
-export function AppShell({ versions, children }: AppShellProps) {
+export function AppShell({ versions, search, started, children }: AppShellProps) {
   return (
     <div className="app">
       <header className="site-header">
@@ -33,22 +37,25 @@ export function AppShell({ versions, children }: AppShellProps) {
             <span className="brand__name">
               <FormattedMessage id="app.title" />
             </span>
-            <span className="badge badge--subtle">
+            <span className="badge badge--onhero">
               <FormattedMessage id="app.previewBadge" />
             </span>
           </p>
         </div>
       </header>
       <main className="site-main" id="main">
-        <div className="hero">
-          <h1 className="hero__title">
-            <FormattedMessage id="app.tagline" />
-          </h1>
-          <p className="hero__lead">
-            <FormattedMessage id="app.description" />
-          </p>
+        <div className={`hero${started ? ' hero--compact' : ''}`}>
+          <div className="hero__inner">
+            <h1 className="hero__title">
+              <FormattedMessage id="app.tagline" />
+            </h1>
+            <p className="hero__lead">
+              <FormattedMessage id="app.description" />
+            </p>
+            {search}
+          </div>
         </div>
-        {children}
+        <div className="flow">{children}</div>
       </main>
       <footer className="site-footer">
         <div className="site-footer__inner">

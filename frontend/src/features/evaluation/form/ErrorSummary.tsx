@@ -8,6 +8,7 @@ import { scrollIntoViewIfSupported } from '../../../ui/dom';
 const CHOICE_FIELDS: ReadonlySet<FieldKey> = new Set([
   'energyType',
   'consumptionBasis',
+  'priceCurrency',
   'occupantCount',
   'costSharingMethod',
 ]);

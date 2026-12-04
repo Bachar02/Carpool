@@ -26,6 +26,7 @@ export function buildRequest(form: FormState): BuildResult {
   if (consumptionValue === '') missing.push('/vehicle/consumption/value');
   if (form.consumptionBasis === null) missing.push('/vehicle/consumption_basis');
   if (priceAmount === '') missing.push('/energy_price/amount');
+  if (form.priceCurrency === '') missing.push('/energy_price/currency');
   form.expenses.forEach((row, index) => {
     if (row.amount.trim() === '') missing.push(`/additional_expenses/${String(index)}/amount`);
   });
@@ -44,11 +45,19 @@ export function buildRequest(form: FormState): BuildResult {
 
   const request: EvaluationRequest = {
     trip: {
-      distance: { value: distanceValue, unit: form.distanceUnit, source: USER_ENTERED },
+      distance: {
+        value: distanceValue,
+        unit: form.distanceUnit,
+        source: form.distanceSource ?? USER_ENTERED,
+      },
     },
     vehicle: {
       energy_type: form.energyType,
-      consumption: { value: consumptionValue, unit: form.consumptionUnit, source: USER_ENTERED },
+      consumption: {
+        value: consumptionValue,
+        unit: form.consumptionUnit,
+        source: form.consumptionSource ?? USER_ENTERED,
+      },
       consumption_basis: form.consumptionBasis,
     },
     energy_price: {
@@ -56,7 +65,14 @@ export function buildRequest(form: FormState): BuildResult {
       currency: form.priceCurrency,
       per_unit: form.pricePerUnit,
       ...(observedOn === '' ? {} : { observed_on: observedOn }),
-      source: USER_ENTERED,
+      source:
+        form.priceReference === undefined
+          ? USER_ENTERED
+          : {
+              kind: 'provider',
+              provider_id: form.priceReference.provider_id,
+              retrieved_at: form.priceReference.retrieved_at,
+            },
     },
     ...(expenses.length === 0 ? {} : { additional_expenses: expenses }),
     occupancy: {

@@ -1,11 +1,10 @@
 # Frontend (web client)
 
-**Owner:** Agent 2. **Status: UI preview (early M3, `docs/plans/UI-preview-plan.md`).** The
-evaluation screen is implemented against the real backend: reference-driven form, submission with
-every outcome state, and the full result presentation (headline range, comparison, key figures,
-occupancy table, confidence, warnings, assumptions, limitations, calculation steps, provenance).
-The package also contains the generated API types, the API client boundary, a fixture-backed mock
-API, and the lint rules that keep business arithmetic out of the client.
+**Owner:** Agent 2. **Status: route-first milestone (`docs/product/route-first-direction.md`).**
+A mobile-first landing with From / To search, routes on a map, vehicle and energy-price lookups,
+then the evaluation and its full explanation, all against the real backend. Manual entry of
+distance, consumption and price remains as a secondary path. Types are generated from both
+contracts (`openapi.yaml`, `lookups.openapi.yaml`).
 
 Stack (ADR-0002): React + TypeScript (strict) + Vite, FormatJS `react-intl`, Vitest + Testing
 Library, ESLint + Prettier. Installable PWA metadata (no service worker in M1).
@@ -32,7 +31,7 @@ page shows "Can't reach the evaluation service" with a retry button.
 | `npm run typecheck`               | `tsc -b` over app, test and tooling configs                                                                                                                                                   |
 | `npm run lint`                    | ESLint (type-checked, zero warnings allowed), includes the no-client-arithmetic rules                                                                                                         |
 | `npm test`                        | Vitest, single run (`npm run test:watch` for watch mode)                                                                                                                                      |
-| `npm run gen:api`                 | Regenerates `src/api/generated/schema.ts` from `../contracts/openapi.yaml`                                                                                                                    |
+| `npm run gen:api`                 | Regenerates `src/api/generated/{schema,lookups}.ts` from `../contracts/`                                                                                                                      |
 | `npm run gen:api -- --check`      | **Drift check**: exits 1 if the committed file differs from a fresh generation; writes nothing. `npm run gen:api:check` is an identical alias.                                                |
 | `npm run build`                   | Typecheck, then production build to `dist/` (fails if `VITE_API_MODE=mock`, in any mode)                                                                                                      |
 | `npm run check:dist`              | Scans `dist/` for mock/fixture markers (`MOCK:`, `mock_router`, `"synthetic"`, ...); exits 1 if found                                                                                         |
@@ -135,7 +134,37 @@ It does not validate: e.g. fixture X12's `3.0` integer case is a server-only str
 requests** and differ only in `evaluated_at`; pass `createMockEvaluationApi({ evaluatedAt })` to
 choose one, otherwise the mock reports the ambiguity as a `mock_error`.
 
-## Evaluation UI (UI preview)
+## Route-first flow
+
+- **Lookups** (`src/api/lookups.ts`, `LookupApi`) only suggest inputs. Every lookup has loading,
+  empty, error and retry states (`features/lookup/`), and none blocks manual entry. A changed
+  query aborts the previous request and a late answer is never shown (`useLookup`).
+- **Place search:** ARIA combobox, 400 ms debounce, 3 characters minimum, at most one request per
+  second from this page, repeated queries answered from memory.
+- **Map:** MapLibre GL is loaded lazily, only when there is a route. Style
+  `https://tiles.openfreemap.org/styles/liberty`; attribution is always shown. Without WebGL or
+  tiles the route cards carry the information.
+- **Provenance:** an untouched looked-up distance, consumption or price is sent with
+  `source {kind: provider, provider_id, retrieved_at}`; any edit makes it `user_entered`. The
+  distance is the route's string, unchanged. A price reference is applied only on request, never
+  converted, and drops out when the departure country or energy type changes. No currency is
+  pre-selected.
+- **Plug-in hybrids:** no position label when the selected vehicle is a plug-in hybrid, in
+  addition to the warning-based rule below.
+- **Road mix, elevation, tolls, ferries** are displayed only; they do not change the estimate.
+- **`src/format/approx.ts`** is the one place with route arithmetic (hours and minutes, rounded
+  distances, bar positions). It is presentation only and never feeds a request. Review changes.
+- **Mock mode** has no lookup data: every lookup reports "unavailable", so only the manual path
+  can be exercised. The mock also matches evaluation requests exactly.
+
+### Content-Security-Policy (ADR-0010 §4)
+
+The deployed CSP needs, in addition to ADR-0007: `connect-src 'self' https://tiles.openfreemap.org`,
+`img-src 'self' data: blob: https://tiles.openfreemap.org` and `worker-src 'self' blob:`. The
+MapLibre worker is bundled as a same-origin asset. The built app has **not** been run under this
+policy yet.
+
+## Evaluation UI
 
 Presentation rules implemented in `src/features/evaluation/` (all values come from the response
 and are formatted by `src/format/`; nothing is computed):
@@ -145,7 +174,7 @@ and are formatted by `src/format/`; nothing is computed):
   that required fields are not empty; it reports the contract's `required` code on the contract
   pointer, so it displays exactly like a server 422. Consumption basis and occupant count have no
   pre-selection (they change the result substantially); energy type (petrol), distance unit (km),
-  currency (EUR) and the reference's `defaults.cost_sharing_method` are pre-selected and visible.
+  and the reference's `defaults.cost_sharing_method` are pre-selected and visible.
   Occupant counts 2-8 (including the driver) and the matching passenger counts are literal
   constants (`OCCUPANT_OPTIONS`); a test checks that their ends equal the reference bounds. Expense rows use the energy-price currency and are capped by
   `bounds.max_additional_expenses` (an equality check on the row count).
@@ -281,11 +310,13 @@ engine for the fallback.
 
 ## Security and privacy (ADR-0005, ADR-0007)
 
-- No analytics, tracking, third-party scripts, fonts or CDNs. System fonts only.
+- No analytics, tracking, third-party scripts, fonts or CDNs. System fonts only. The one
+  third-party request from the browser is for map style and tiles (OpenFreeMap); place search and
+  routing go through our backend, in POST bodies. The interface says so (ADR-0010 §5).
 - `index.html` has no inline scripts or styles; the built `dist/index.html` references only
   same-origin `/assets/*`. It is compatible with the ADR-0007 CSP, which the server sends as a
   header. (A `<meta>` CSP is not used: Vite's dev server injects an inline HMR preamble.)
-- Nothing is written to `localStorage` or `sessionStorage` (tested in `EvaluationPage.test.tsx`).
+- Nothing is written to `localStorage` or `sessionStorage`, including places (tested).
 - No secrets in frontend env files: every `VITE_*` value is public. See `.env.example`.
 
 ## Dependencies
@@ -296,6 +327,7 @@ Runtime:
 | -------------------- | -------------------------------- | ------------ |
 | `react`, `react-dom` | UI library (ADR-0002)            | MIT          |
 | `react-intl`         | FormatJS ICU messages (ADR-0002) | BSD-3-Clause |
+| `maplibre-gl`        | Route map, lazy-loaded           | BSD-3-Clause |
 
 Development:
 
@@ -330,7 +362,13 @@ Development:
   inside `<bdi class="value">` (`presentation/useFormat.tsx`). Not yet verified visually in an RTL
   locale (M4).
 
-## Known limitations (UI preview)
+## Known limitations
+
+- The map, combobox and layout have been checked in desktop Chrome only (390, 320 and 1280 px);
+  not on real phones, other browsers, with screen readers, or in an RTL locale.
+- The PWA has no service worker: nothing works offline.
+- MapLibre adds about 300 kB gzipped plus a 524 kB worker, downloaded only once a route exists.
+- Vehicle market names come from the market id as a region code.
 
 - **Decimal separator.** Inputs must use a dot (`6.5`); a localized comma (`6,5`) is sent as typed
   and rejected by the server with `invalid_decimal` (the hint and the error message say so).

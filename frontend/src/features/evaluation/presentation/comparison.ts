@@ -5,6 +5,7 @@ import type {
   PresentedRange,
   WarningNote,
 } from '../../../api/types';
+import type { Powertrain } from '../../../api/lookups';
 
 type TypicalRangeWarning = Extract<WarningNote, { code: 'official_rating_below_typical_range' }>;
 
@@ -27,7 +28,7 @@ export type ComparisonPresentation =
    */
   | {
       kind: 'label_withheld';
-      reason: 'official_rating_below_typical_range' | 'position_missing';
+      reason: 'official_rating_below_typical_range' | 'plug_in_hybrid' | 'position_missing';
       advertised: Money;
       range: PresentedRange;
       warning?: TypicalRangeWarning;
@@ -62,8 +63,13 @@ export interface ComparisonContext {
  *    (also shown when a label is withheld, since the offer is still set against the estimate).
  * 4. When `energy_price_zero` is present, the card explains that only the listed trip expenses
  *    are covered. This reads the warning code; it never compares amounts.
+ * 5. If the vehicle the user selected is a plug-in hybrid, the label is withheld too, whatever the
+ *    warnings say (conservative rule: the warning does not detect every rating, Q-81).
  */
-export function comparisonPresentation(result: EvaluationResult): ComparisonContext {
+export function comparisonPresentation(
+  result: EvaluationResult,
+  powertrain?: Powertrain,
+): ComparisonContext {
   const { comparison, warnings, inputs_used: inputsUsed, estimate } = result;
   const range = estimate.suggested_contribution;
   const safeguard = warnings.find(
@@ -88,6 +94,13 @@ export function comparisonPresentation(result: EvaluationResult): ComparisonCont
       advertised: comparison.advertised_price,
       range,
       warning: safeguard,
+    };
+  } else if (powertrain === 'plug_in_hybrid') {
+    presentation = {
+      kind: 'label_withheld',
+      reason: 'plug_in_hybrid',
+      advertised: comparison.advertised_price,
+      range,
     };
   } else if (comparison.position === undefined) {
     presentation = {

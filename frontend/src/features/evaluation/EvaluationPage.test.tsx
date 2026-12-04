@@ -11,14 +11,30 @@ import {
   type FakeApi,
 } from '../../test/fixtures';
 import { formatDecimal } from '../../format';
+import { fakeLookups } from '../../test/lookups';
 import { renderWithIntl } from '../../test/render';
 import { OCCUPANT_OPTIONS } from './form/formState';
 
 const OK_REFERENCE: ReferenceOutcome = { kind: 'ok', origin: 'http', data: referenceData() };
 
+function mount(api: FakeApi) {
+  const lookups = fakeLookups();
+  return renderWithIntl(
+    <App createApi={() => Promise.resolve(api)} createLookups={() => Promise.resolve(lookups)} />,
+  );
+}
+
+function enterDistanceMyself() {
+  fireEvent.click(at(screen.getAllByRole('button', { name: 'Enter the distance yourself' }), 0));
+}
+
+/** The fully manual path: typed distance and typed vehicle figures. */
 async function renderApp(api: FakeApi) {
-  const view = renderWithIntl(<App createApi={() => Promise.resolve(api)} />);
+  const view = mount(api);
+  await screen.findByRole('combobox', { name: 'From' });
+  enterDistanceMyself();
   await screen.findByRole('button', { name: 'Estimate the contribution' });
+  fireEvent.click(await screen.findByRole('button', { name: /My car isn’t listed/ }));
   return view;
 }
 
@@ -36,6 +52,9 @@ function fillE1() {
   type('Consumption', '6.5');
   fireEvent.click(screen.getByRole('radio', { name: /^Official rating/ }));
   type('Price', '1.80');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Currency' }), {
+    target: { value: 'EUR' },
+  });
   fireEvent.click(screen.getByRole('radio', { name: '3' }));
   type(/^Price per passenger/, '15.00');
 }
@@ -65,7 +84,10 @@ describe('reference data', () => {
       resolve = r;
     });
     const api = fakeApi({ reference: [pending] });
-    renderWithIntl(<App createApi={() => Promise.resolve(api)} />);
+    mount(api);
+    // The landing is usable before the reference data arrives.
+    expect(await screen.findByRole('heading', { name: 'How it works' })).toBeInTheDocument();
+    enterDistanceMyself();
     expect(await screen.findByText('Loading the evaluator…')).toBeInTheDocument();
     await act(async () => {
       resolve(OK_REFERENCE);
@@ -73,8 +95,11 @@ describe('reference data', () => {
     });
     expect(await screen.findByRole('heading', { name: 'Your trip' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Estimate the fuel or energy and trip expenses of a shared ride.',
+      'Share the ride. See how the numbers add up.',
     );
+    fireEvent.click(await screen.findByRole('button', { name: /My car isn’t listed/ }));
+    // No currency is guessed.
+    expect(screen.getByRole('combobox', { name: 'Currency' })).toHaveValue('');
     expect(screen.getByRole('contentinfo')).toHaveTextContent(
       'Methodology 1.0.0 · API contract 1.0.0',
     );
@@ -86,8 +111,7 @@ describe('reference data', () => {
     expect(
       screen.getByRole('radio', { name: /^Everyone shares/ }).closest('.choice'),
     ).toHaveTextContent('Default');
-    // empty state before the first estimate
-    expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Your estimate' })).toBeNull();
   });
 
   it.each([
@@ -99,12 +123,12 @@ describe('reference data', () => {
     [{ kind: 'unexpected_response', status: 502 } as const, /did not return the information/],
   ])('explains a failure (%o) and retries', async (failure, message) => {
     const api = fakeApi({ reference: [failure, OK_REFERENCE] });
-    renderWithIntl(<App createApi={() => Promise.resolve(api)} />);
+    mount(api);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Can’t reach the evaluation service');
     expect(alert).toHaveTextContent(message);
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('heading', { name: 'Your trip' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'How it works' })).toBeInTheDocument();
     expect(api.referenceCalls).toHaveLength(2);
   });
 });
@@ -213,7 +237,7 @@ describe('submission', () => {
     const api = fakeApi({});
     await renderApp(api);
     submit();
-    const summary = await screen.findByRole('heading', { name: 'Please check 5 fields' });
+    const summary = await screen.findByRole('heading', { name: 'Please check 6 fields' });
     expect(api.requests).toHaveLength(0);
     const box = summary.closest('.error-summary');
     await waitFor(() => {
@@ -225,6 +249,7 @@ describe('submission', () => {
       'Consumption: Enter a value.',
       'Source of the consumption figure: Choose an option.',
       'Fuel or energy price: Enter a value.',
+      'Price currency: Choose an option.',
       'People in the car: Choose an option.',
     ]);
     const distance = textbox('Distance');

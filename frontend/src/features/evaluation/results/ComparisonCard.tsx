@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { FormattedMessage } from 'react-intl';
 import type { ComparisonPosition, EvaluationResult } from '../../../api/types';
+import type { Powertrain } from '../../../api/lookups';
 import { comparisonPresentation } from '../presentation/comparison';
 import { POSITION_MESSAGES } from '../presentation/messageIds';
 import { NoteText, UnitLabel } from '../presentation/NoteText';
@@ -88,9 +89,15 @@ function SideBySide({ advertised, estimated }: { advertised: ReactNode; estimate
   );
 }
 
-export function ComparisonCard({ result }: { result: EvaluationResult }) {
+export function ComparisonCard({
+  result,
+  powertrain,
+}: {
+  result: EvaluationResult;
+  powertrain?: Powertrain | undefined;
+}) {
   const fmt = useFormat();
-  const context = comparisonPresentation(result);
+  const context = comparisonPresentation(result, powertrain);
   const { presentation } = context;
 
   let body: ReactNode;
@@ -139,7 +146,13 @@ export function ComparisonCard({ result }: { result: EvaluationResult }) {
           </p>
           <p>
             {presentation.warning === undefined ? (
-              <FormattedMessage id="comparison.withheld.missing" />
+              <FormattedMessage
+                id={
+                  presentation.reason === 'plug_in_hybrid'
+                    ? 'comparison.withheld.plugInHybrid'
+                    : 'comparison.withheld.missing'
+                }
+              />
             ) : (
               <FormattedMessage
                 id="comparison.withheld.officialRating"

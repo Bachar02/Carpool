@@ -18,3 +18,20 @@ export function createCurrencyNamer(locale: string): (code: string) => string | 
     }
   };
 }
+
+/** Localized country name for a two-letter code (any case), or undefined. */
+export function createRegionNamer(locale: string): (code: string) => string | undefined {
+  let names: Intl.DisplayNames | undefined;
+  try {
+    names = new Intl.DisplayNames([locale], { type: 'region', fallback: 'none' });
+  } catch {
+    names = undefined;
+  }
+  return (code) => {
+    try {
+      return names?.of(code.toUpperCase());
+    } catch {
+      return undefined;
+    }
+  };
+}
