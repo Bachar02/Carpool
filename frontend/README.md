@@ -52,6 +52,7 @@ src/
   i18n/                         Locale resolution, text direction, ICU message catalogues
   App.tsx, main.tsx, styles.css App shell
 eslint/no-client-arithmetic.js  Plan §7 lint rules (+ test proving they reject violations)
+eslint/client-arithmetic-plugin.js  Local rules: api-value-operators, no-global-object-alias (+ RuleTester)
 scripts/gen-api.mjs             Type generation and drift check
 scripts/check-dist.mjs          Build-output scan for mock/fixture markers
 tooling/api-mode.ts             VITE_API_MODE resolution and the no-mock-in-builds rule
@@ -122,8 +123,17 @@ The backend is authoritative for every amount, rounding, comparison and unit con
 client only formats backend strings. `eslint/no-client-arithmetic.js` enforces this in every
 source file in `src/`, TypeScript and JavaScript (`.ts .tsx .js .jsx .mjs .cjs`), tests included:
 
-- banned globals: `parseFloat`, `parseInt`, `Number`, `Math`, `BigInt`, `isNaN`, `isFinite`,
-  also through `globalThis.`, `window.` and `self.` (as is `Intl` through them);
+- banned globals: `parseFloat`, `parseInt`, `Number`, `Math`, `BigInt`, `isNaN`, `isFinite`;
+  typed arrays and `DataView` (`Float64Array`, `Int32Array`, `Uint8Array`, ...); `eval` and
+  `Function`. They are also banned through `globalThis.`, `window.` and `self.` (as are
+  `Intl` and self-references such as `window.globalThis`);
+- the global object itself (`globalThis`, `window`, `self`) may only be used as the object of
+  a member access (`window.location`). Aliasing it (`const g = globalThis; g.Math...`),
+  destructuring it or passing it (`Reflect.get(window, 'Math')`) is rejected
+  (`client-arithmetic/no-global-object-alias`, scope-based, so a local variable named `self` is
+  fine);
+- `eval`, implied eval (`setTimeout('...')`) and `new Function` (`no-eval`, `no-implied-eval`,
+  `no-new-func`);
 - banned properties: `Intl.NumberFormat`, `toFixed`, `toPrecision`, `toLocaleString`,
   `formatNumber` (react-intl), `valueAsNumber`, and `JSON.parse` outside `src/api/` (tests may
   parse JSON files);
@@ -132,15 +142,21 @@ source file in `src/`, TypeScript and JavaScript (`.ts .tsx .js .jsx .mjs .cjs`)
   `mathjs`, `dinero.js`, `currency.js`, `numeral`, `accounting`, `fraction.js`) and lodash math
   functions (`round`, `sum`, `sumBy`, `add`, `max`, `toNumber`, ...) by name or by path;
 - banned operators: binary `- * / % **`, compound `+= -= *= /= %= **=`, unary `+`, unary `-` on
-  non-literals, and all bitwise operators (`~~x`, `x | 0`, `x >> 0`, core `no-bitwise`);
-- an API value field (`amount`, `value`, `low`, `point`, `high`, `step`, `total`, ...) as a direct
-  operand of `+` or of `< > <= >=` (review Q-90), in every access form: `a.amount`,
-  `a['amount']`, `a?.amount`, and a variable with that name (`const { amount } = a`).
+  non-literals, all bitwise operators (`~~x`, `x | 0`, `x >> 0`, core `no-bitwise`), and `++`/`--`
+  (`no-plusplus`; only a `for` loop's update clause is allowed);
+- an API value field (`amount`, `value`, `low`, `point`, `high`, `step`, `total`, ...) as an
+  operand of `+` or of `< > <= >=` (review Q-90, Q-100; local rule
+  `client-arithmetic/api-value-operators` in `eslint/client-arithmetic-plugin.js`). Every access
+  form counts: `a.amount`, `a['amount']`, ``a[`amount`]``, `a?.amount`, and a variable with
+  that name (`const { amount } = a`). The rule looks through wrappers that do not change the
+  value: `as`, `satisfies`, `!`, `<T>x`, parentheses, `??`, `||`, `&&`, `c ? x : y` and
+  `(a, x)`, so `(a.value ?? '') > (b.value ?? '')` and `(a.amount as string) + 'x'` are
+  rejected.
   Decimal strings compare lexicographically (`'10.00' < '9.00'`): **the position of an advertised
   price and the order of rows come only from backend fields** (`comparison.position`, array
   order).
 
-Binary `+` on other operands (string concatenation) and `++` counters are allowed. The rules are
+Binary `+` on other operands (string concatenation) and `for (...; i++)` counters are allowed. The rules are
 deliberately blunt: without type information a rule cannot know whether an operand came from the
 API. A genuine non-business need requires
 `// eslint-disable-next-line <rule> -- <reason>`, which is checked in review (unused disables are
@@ -148,21 +164,25 @@ errors).
 
 **Allow-listed exceptions:** `src/format/` and `src/api/generated/`. Changes under `src/format/`
 (including new sub-folders) need Agent 2 review.
-`eslint/no-client-arithmetic.test.ts` lints sample snippets programmatically and proves each
-banned construct is rejected, ordinary UI code passes, JSON.parse is allowed only in `src/api/`
-and tests, JavaScript files are covered, and `src/format/` is exempt.
+`eslint/no-client-arithmetic.test.ts` lints sample snippets with the whole rule set and proves
+each banned construct is rejected (including every Q-100 bypass), ordinary UI code passes,
+JSON.parse is allowed only in `src/api/` and tests, JavaScript files are covered, and
+`src/format/` is exempt. `eslint/client-arithmetic-plugin.test.ts` runs ESLint's `RuleTester` on
+the two local rules with rejecting and accepting cases.
 
 ### Review checklist: residual bypasses (review Q-88)
 
 The rule is a type-unaware blocklist and does not catch everything. Reviewers of any change in
 `src/` check for:
 
-- [ ] Summation or comparison through **renamed** values (`const a = r.amount; a + b`), call
+- [ ] Summation or comparison through **renamed** values (`const a = r.amount; a + b`), operands
+      named outside the field list (`(x as string) + (y as string)` where `x` holds an amount), call
       results (`get(r) + get(s)`) or callbacks: especially `items.reduce((s, i) => s + i.x, 0)`
       to "total the expenses". Totals come from the backend (`additional_expenses_total`,
       `trip_expenses`).
-- [ ] Numeric conversion by deliberate evasion (`Reflect.get(...)`, `(5).constructor(...)`,
-      `localeCompare(..., { numeric: true })`, `padStart` alignment tricks).
+- [ ] Numeric conversion by deliberate evasion (`(5).constructor(...)`, `document.defaultView`,
+      `localeCompare(..., { numeric: true })`, `padStart` alignment tricks, `Array.prototype.sort`
+      without a comparator on numeric strings).
 - [ ] Date arithmetic (`d.setDate(d.getDate() + 30)`), e.g. a date-picker limit duplicating the
       backend's L12 rule in local time instead of UTC.
 - [ ] New dependencies that calculate (any decimal/money/math/statistics library not in the list).
@@ -170,8 +190,7 @@ The rule is a type-unaware blocklist and does not catch everything. Reviewers of
       test, see Internationalization).
 - [ ] Any `eslint-disable` of these rules: the stated reason must be a non-business need.
 
-A type-aware rule (forbid `+` and relational operators on `number`/`bigint` operands outside
-`src/format/`) is a possible M3 hardening if reviews find these bypasses in practice.
+A type-aware rule would close most of these; it is listed under Known M3 items.
 
 ### Exact formatting (`src/format/`)
 
@@ -244,6 +263,12 @@ Development:
 | `@types/node`, `@types/react`, `@types/react-dom`                                    | Type definitions (Node types only for tooling and tests)                                                                                                           | MIT        |
 
 ## Known M3 items
+
+- **Q-88 (1) - type-aware arithmetic rule.** The current rules are type-unaware and rely on field
+  names (see the review checklist). In M3, add a typed rule (typed linting is already configured)
+  that forbids `+` and `< > <= >=` when either operand's type is `number` or `bigint` outside
+  `src/format/`, with reasoned disables for layout code. This would also cover renamed values
+  and `reduce` callbacks.
 
 - **Q-94 - number-formatting locale.** `resolveLocale` returns only catalogue locales (`en`
   today), so a German browser would see `€1,234.50`. In M3, format numbers, money and dates with

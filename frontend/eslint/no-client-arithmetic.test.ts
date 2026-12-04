@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Proves the plan §7 rule set rejects client-side arithmetic and allows ordinary UI code.
 import { ESLint } from 'eslint';
+import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { noClientArithmeticConfigs } from './no-client-arithmetic.js';
@@ -9,7 +10,10 @@ const eslint = new ESLint({
   cwd: process.cwd(),
   overrideConfigFile: true,
   overrideConfig: [
-    { files: ['**/*.{ts,tsx,js,jsx,mjs,cjs}'], languageOptions: { parser: tseslint.parser } },
+    {
+      files: ['**/*.{ts,tsx,js,jsx,mjs,cjs}'],
+      languageOptions: { parser: tseslint.parser, globals: globals.browser },
+    },
     ...noClientArithmeticConfigs,
   ],
 });
@@ -23,6 +27,8 @@ const GLOBALS = 'no-restricted-globals';
 const PROPERTIES = 'no-restricted-properties';
 const SYNTAX = 'no-restricted-syntax';
 const IMPORTS = 'no-restricted-imports';
+const API_OPERATORS = 'client-arithmetic/api-value-operators';
+const GLOBAL_ALIAS = 'client-arithmetic/no-global-object-alias';
 
 describe('no-client-arithmetic lint rules', () => {
   it.each([
@@ -46,15 +52,23 @@ describe('no-client-arithmetic lint rules', () => {
       IMPORTS,
     ],
     // `+` on API value fields, in every access form (Q-88)
-    ['adding API fields', 'export const x = a.amount + b.amount;', SYNTAX],
-    ['adding computed fields', "export const x = a['amount'] + b;", SYNTAX],
-    ['adding optional-chained fields', 'export const x = a?.amount + b;', SYNTAX],
-    ['adding destructured fields', 'const { amount } = a; export const x = amount + b;', SYNTAX],
+    ['adding API fields', 'export const x = a.amount + b.amount;', API_OPERATORS],
+    ['adding computed fields', "export const x = a['amount'] + b;", API_OPERATORS],
+    ['adding optional-chained fields', 'export const x = a?.amount + b;', API_OPERATORS],
+    [
+      'adding destructured fields',
+      'const { amount } = a; export const x = amount + b;',
+      API_OPERATORS,
+    ],
     // Relational comparison of API value fields (Q-90)
-    ['comparing API fields', 'export const x = a.amount > b.amount;', SYNTAX],
-    ['comparing computed fields', "export const x = a['high'] <= limit;", SYNTAX],
-    ['comparing optional-chained fields', 'export const x = limit >= r?.low;', SYNTAX],
-    ['comparing destructured fields', 'const { point } = r; export const x = point < 5;', SYNTAX],
+    ['comparing API fields', 'export const x = a.amount > b.amount;', API_OPERATORS],
+    ['comparing computed fields', "export const x = a['high'] <= limit;", API_OPERATORS],
+    ['comparing optional-chained fields', 'export const x = limit >= r?.low;', API_OPERATORS],
+    [
+      'comparing destructured fields',
+      'const { point } = r; export const x = point < 5;',
+      API_OPERATORS,
+    ],
     // Global-object access to banned globals (Q-88)
     ['globalThis.Number', 'export const x = globalThis.Number(s);', PROPERTIES],
     ['window.Math', 'export const x = window.Math.round(y);', PROPERTIES],
@@ -71,6 +85,52 @@ describe('no-client-arithmetic lint rules', () => {
     ['mathjs', "import { add } from 'mathjs'; export { add };", IMPORTS],
     ['lodash named math', "import { round } from 'lodash'; export { round };", IMPORTS],
     ['lodash path math', "import sum from 'lodash/sum'; export { sum };", IMPORTS],
+    // Review Q-100: the 10 bypasses from the wave-3 re-review
+    [
+      'Q-100.1 nullish-wrapped comparison',
+      "export const x = (a.value ?? '') > (b.value ?? '');",
+      API_OPERATORS,
+    ],
+    [
+      'Q-100.2 as-wrapped comparison',
+      'export const x = (a.value as string) < (b.value as string);',
+      API_OPERATORS,
+    ],
+    [
+      'Q-100.3 as-wrapped addition',
+      'export const x = (a.amount as string) + (b.amount as string);',
+      API_OPERATORS,
+    ],
+    [
+      'Q-100.4 satisfies-wrapped addition',
+      "export const x = (a.amount satisfies string) + 'x';",
+      API_OPERATORS,
+    ],
+    [
+      'Q-100.5 optional computed with ??',
+      "export const x = (o?.['amount'] ?? '') + 'x';",
+      API_OPERATORS,
+    ],
+    ['Q-100.6 non-null addition', 'export const x = a.amount! + b;', API_OPERATORS],
+    ['Q-100.7 increment', 'let n = 0; n++; export { n };', 'no-plusplus'],
+    ['Q-100.7 prefix decrement', 'let n = 0; --n; export { n };', 'no-plusplus'],
+    ['Q-100.8 typed array', 'export const x = new Float64Array([v])[0];', GLOBALS],
+    ['Q-100.8 DataView', 'export const x = new DataView(buffer);', GLOBALS],
+    [
+      'Q-100.9 aliased globalThis',
+      'const g = globalThis; export const x = g.Math.round(1.5);',
+      GLOBAL_ALIAS,
+    ],
+    [
+      'Q-100.9 Reflect.get on window',
+      "export const M: unknown = Reflect.get(window, 'Math');",
+      GLOBAL_ALIAS,
+    ],
+    ['Q-100.9 window.globalThis', 'export const g = window.globalThis;', PROPERTIES],
+    ['Q-100.10 eval', "export const x: unknown = eval('1.5*2');", 'no-eval'],
+    ['Q-100.10 new Function', "export const f = new Function('return 1.5*2');", 'no-new-func'],
+    ['Q-100.10 string timer', "setTimeout('x = 1.5*2', 0);", 'no-implied-eval'],
+    ['conditional operand', 'export const x = (c ? a.amount : b.amount) > limit;', API_OPERATORS],
     // JSON.parse outside src/api (Q-88)
     ['JSON.parse in a component', 'export const x = JSON.parse(a.amount) as unknown;', PROPERTIES],
   ])('rejects %s', async (_name, code, expectedRule) => {
@@ -89,6 +149,10 @@ describe('no-client-arithmetic lint rules', () => {
       "export const above = result.comparison.position === 'above_range';",
       'export const locale = new Intl.Locale(tag);',
       'export { debounce };',
+      'for (let i = 0; i < rows.length; i++) { use(rows[i]); }',
+      'export const href = window.location.href;',
+      "export const both = (a.label ?? '') + ' ' + (b.label as string);",
+      'export const same = a.amount === b.amount;',
     ].join('\n');
     expect(await ruleIds(code)).toEqual([]);
   });

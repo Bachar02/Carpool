@@ -7,52 +7,35 @@
 // API, so arithmetic and numeric parsing are banned outright. A genuine non-business need (e.g. a
 // layout index) requires `// eslint-disable-next-line <rule> -- <reason>`, checked in review.
 // Residual bypasses (reduce callbacks, renamed variables, ...) are a review-checklist item in
-// frontend/README.md.
+// frontend/README.md. Custom rules live in ./client-arithmetic-plugin.js.
 
-/** Property and variable names that carry backend decimal strings or numeric results. */
-export const API_VALUE_FIELDS = [
-  'amount',
-  'value',
-  'low',
-  'point',
-  'high',
-  'step',
-  'difference_from_point',
-  'cost_sharing_divisor',
-  'occupant_count',
-  'energy_cost',
-  'trip_expenses',
-  'contribution',
-  'total',
-  'divisor',
-  'canonical_amount',
-  'canonical_value',
-  'distance_km',
-  'energy_quantity',
-  'unit_price',
-];
-const FIELD_REGEX = `/^(${API_VALUE_FIELDS.join('|')})$/`;
+import {
+  API_VALUE_FIELDS,
+  clientArithmeticPlugin,
+  GLOBAL_OBJECT_NAMES,
+} from './client-arithmetic-plugin.js';
 
-/** Selectors for an operand that is (or directly reads) an API value field. */
-const API_FIELD_OPERANDS = [
-  `MemberExpression[property.name=${FIELD_REGEX}]`, // a.amount
-  `MemberExpression[computed=true][property.value=${FIELD_REGEX}]`, // a['amount']
-  `ChainExpression > MemberExpression[property.name=${FIELD_REGEX}]`, // a?.amount
-  `Identifier[name=${FIELD_REGEX}]`, // const { amount } = a; amount + ...
-];
-
-/** Every `parent > operand` combination for the given binary operators. */
-/** @param {string[]} operators @returns {string} */
-function binaryWithApiField(operators) {
-  return operators
-    .flatMap((operator) =>
-      API_FIELD_OPERANDS.map((operand) => `BinaryExpression[operator='${operator}'] > ${operand}`),
-    )
-    .join(', ');
-}
+export { API_VALUE_FIELDS };
 
 const NUMERIC_GLOBALS = ['parseFloat', 'parseInt', 'Number', 'Math', 'BigInt', 'isNaN', 'isFinite'];
-const GLOBAL_OBJECTS = ['globalThis', 'window', 'self'];
+/** Typed arrays and DataView convert to binary floats/integers (review Q-100). */
+const BINARY_NUMBER_GLOBALS = [
+  'Float16Array',
+  'Float32Array',
+  'Float64Array',
+  'Int8Array',
+  'Int16Array',
+  'Int32Array',
+  'Uint8Array',
+  'Uint8ClampedArray',
+  'Uint16Array',
+  'Uint32Array',
+  'BigInt64Array',
+  'BigUint64Array',
+  'DataView',
+];
+const EVAL_GLOBALS = ['eval', 'Function'];
+const RESTRICTED_GLOBALS = [...NUMERIC_GLOBALS, ...BINARY_NUMBER_GLOBALS, ...EVAL_GLOBALS];
 
 const NUMERIC_GLOBAL_MESSAGE =
   'Business values are backend decimal strings: do not parse or compute them in the client ' +
@@ -116,15 +99,23 @@ const LIBRARY_MESSAGE =
 function buildRules({ banJsonParse }) {
   return {
     'no-bitwise': 'error',
+    // `n++` coerces strings to numbers; plain for-loop counters stay allowed (review Q-100).
+    'no-plusplus': ['error', { allowForLoopAfterthoughts: true }],
+    'no-eval': 'error',
+    'no-implied-eval': 'error',
+    'no-new-func': 'error',
+    'client-arithmetic/api-value-operators': 'error',
+    'client-arithmetic/no-global-object-alias': 'error',
     'no-restricted-globals': [
       'error',
-      ...NUMERIC_GLOBALS.map((name) => ({ name, message: NUMERIC_GLOBAL_MESSAGE })),
+      ...RESTRICTED_GLOBALS.map((name) => ({ name, message: NUMERIC_GLOBAL_MESSAGE })),
     ],
     'no-restricted-properties': [
       'error',
-      // globalThis.Number(...), window.Math.round(...), self.parseFloat(...), window.Intl...
-      ...GLOBAL_OBJECTS.flatMap((object) =>
-        [...NUMERIC_GLOBALS, 'Intl'].map((property) => ({
+      // globalThis.Number(...), window.Math.round(...), self.parseFloat(...), window.Intl,
+      // window.Float64Array, window.eval, and self-references such as window.globalThis.
+      ...GLOBAL_OBJECT_NAMES.flatMap((object) =>
+        [...RESTRICTED_GLOBALS, 'Intl', ...GLOBAL_OBJECT_NAMES].map((property) => ({
           object,
           property,
           message: `Access ${property} directly (it is restricted for business values); see plan §7.`,
@@ -194,19 +185,7 @@ function buildRules({ banJsonParse }) {
         selector: "UnaryExpression[operator='-'][argument.type!='Literal']",
         message: 'Negating values is arithmetic; the backend provides signed values (plan §7).',
       },
-      {
-        selector: binaryWithApiField(['+']),
-        message:
-          'Do not add API value fields (concatenation of decimal strings included); ' +
-          'use src/format/ and ICU messages.',
-      },
-      {
-        // Review Q-90: decimal strings compare lexicographically ('10.00' < '9.00').
-        selector: binaryWithApiField(['<', '>', '<=', '>=']),
-        message:
-          'Do not compare API values in the client (strings compare lexicographically). ' +
-          'Use backend fields such as comparison.position and the order of returned rows.',
-      },
+      // `+` and `< > <= >=` on API value fields: client-arithmetic/api-value-operators.
     ],
   };
 }
@@ -219,6 +198,7 @@ export const noClientArithmeticConfigs = [
   {
     name: 'no-client-arithmetic/all-src',
     files: SOURCE_FILES,
+    plugins: { 'client-arithmetic': clientArithmeticPlugin },
     ignores: EXEMPT,
     rules: buildRules({ banJsonParse: false }),
   },
@@ -226,6 +206,7 @@ export const noClientArithmeticConfigs = [
     // JSON parsing is the API layer's job; tests may read JSON files (fixtures, manifest).
     name: 'no-client-arithmetic/json-parse-outside-api',
     files: SOURCE_FILES,
+    plugins: { 'client-arithmetic': clientArithmeticPlugin },
     ignores: [...EXEMPT, 'src/api/**', 'src/**/*.test.*', 'src/test/**'],
     rules: buildRules({ banJsonParse: true }),
   },
