@@ -9,12 +9,14 @@ export interface TripContext {
   origin?: string | undefined;
   destination?: string | undefined;
   vehicle?: string | undefined;
+  /** The consumption sent was the user's, not the selected vehicle's. */
+  ownFigures?: boolean | undefined;
   powertrain?: Powertrain | undefined;
   priceReference?: PriceReference | undefined;
 }
 
 export function JourneySection({ context }: { context: TripContext }) {
-  const { route, origin, destination, vehicle } = context;
+  const { route, origin, destination, vehicle, ownFigures } = context;
   if (route === undefined && vehicle === undefined) return null;
   return (
     <section className="section" aria-labelledby="journey-result-heading">
@@ -46,6 +48,11 @@ export function JourneySection({ context }: { context: TripContext }) {
           />
         </p>
       )}
+      {vehicle !== undefined && ownFigures === true ? (
+        <p className="section__note">
+          <FormattedMessage id="journey.result.ownFigures" />
+        </p>
+      ) : null}
     </section>
   );
 }

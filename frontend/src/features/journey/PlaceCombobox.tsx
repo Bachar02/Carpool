@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { LookupApi, Place, PlaceLanguage } from '../../api/lookups';
 import { LookupError, LookupLoading } from '../lookup/LookupStatus';
@@ -42,6 +42,7 @@ export function PlaceCombobox({
 }) {
   const id = useId();
   const intl = useIntl();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<number | null>(null);
   const query = value.text.trim();
@@ -92,13 +93,20 @@ export function PlaceCombobox({
   };
 
   return (
-    <div className="place">
+    // The popup holds buttons and a link: close only when focus leaves the whole widget.
+    <div
+      className="place"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <label className="place__label" htmlFor={id}>
         {label}
       </label>
       <div className="place__control">
         <span className={`place__marker place__marker--${marker}`} aria-hidden="true" />
         <input
+          ref={inputRef}
           id={id}
           className="place__input"
           type="text"
@@ -118,9 +126,6 @@ export function PlaceCombobox({
             onChange({ text: event.target.value, place: null });
           }}
           onKeyDown={onKeyDown}
-          onBlur={() => {
-            setOpen(false);
-          }}
         />
       </div>
       {/* Pressing inside the popup must not blur the input first, or it would vanish. */}
@@ -128,6 +133,13 @@ export function PlaceCombobox({
         className="place__popup"
         onMouseDown={(event) => {
           event.preventDefault();
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          inputRef.current?.focus();
+          setOpen(false);
+          setActive(null);
         }}
       >
         <ul
@@ -176,7 +188,14 @@ export function PlaceCombobox({
           </div>
         ) : null}
         {search.status === 'failed' ? (
-          <LookupError reason={search.reason} onRetry={search.retry}>
+          <LookupError
+            reason={search.reason}
+            onRetry={() => {
+              // The button is about to disappear: keep focus in the field.
+              inputRef.current?.focus();
+              search.retry();
+            }}
+          >
             {fallback}
           </LookupError>
         ) : null}

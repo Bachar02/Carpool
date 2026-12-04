@@ -191,7 +191,7 @@ describe('route-first journey', () => {
     await choose('Currency', 'EUR');
     change(/^Price per passenger/, '15.00');
     await screen.findByRole('button', { name: 'Use this price' });
-    expect(document.body).toHaveTextContent('other expenses from EUR to TND');
+    expect(document.body).toHaveTextContent('price currency from EUR to TND');
     click('Use this price');
     fireEvent.click(screen.getByRole('radio', { name: '3' }));
     click('Estimate the contribution');
@@ -199,6 +199,56 @@ describe('route-first journey', () => {
       expect(api.requests[0]?.advertised_price).toEqual({ amount: '15.00', currency: 'EUR' });
     });
     expect(api.requests[0]?.energy_price.currency).toBe('TND');
+  });
+
+  it('says before use that a reference may be outdated, and that typed expenses go', async () => {
+    mount();
+    await pickJourney();
+    await choose('Currency', 'EUR');
+    click(/Tolls, parking and ferries/);
+    click('Add an expense');
+    change('Amount', '10');
+    await screen.findByRole('button', { name: 'Use this price' });
+    expect(document.body).toHaveTextContent('Observed November 30, 2026');
+    expect(document.body).toHaveTextContent('May be outdated: regulated prices');
+    expect(document.body).toHaveTextContent('expense amounts you typed will be cleared');
+    click('Use this price');
+    expect(screen.getByRole('textbox', { name: 'Amount' })).toHaveValue('');
+    expect(document.body).toHaveTextContent('so the expense amounts you typed were cleared');
+    change('Amount', '3');
+    expect(document.body).not.toHaveTextContent('were cleared');
+  });
+
+  it('says that a replaced vehicle figure is the user’s own', async () => {
+    mount();
+    await pickJourney();
+    await screen.findByRole('radio', { name: /Suggested route/ });
+    await pickVehicle();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this price' }));
+    click('Use my own figure');
+    change('Consumption', '6');
+    fireEvent.click(screen.getByRole('radio', { name: /^Measured/ }));
+    finish();
+    await screen.findByRole('heading', { name: 'Your estimate' });
+    expect(screen.getByRole('region', { name: 'Route and vehicle' })).toHaveTextContent(
+      'uses the consumption figure you entered',
+    );
+  });
+
+  it('clears a typed price, visibly, when the chosen vehicle uses another unit', async () => {
+    mount({
+      vehicles: vehicleCatalogue({
+        ...VARIANT,
+        powertrain: 'electric',
+        energy_type: 'electricity',
+        consumption: { value: '15', unit: 'kwh_per_100km', basis: 'official_rating' },
+      }),
+    });
+    await pickJourney();
+    change('Price', '2.6');
+    await pickVehicle();
+    expect(screen.getByRole('textbox', { name: 'Price' })).toHaveValue('');
+    expect(document.body).toHaveTextContent('The price you typed was cleared');
   });
 
   it('asks for the consumption when the dataset has none', async () => {

@@ -149,6 +149,13 @@ choose one, otherwise the mock reports the ambiguity as a `mock_error`.
   distance is the route's string, unchanged. A price reference is applied only on request, never
   converted, and drops out when the departure country or energy type changes. No currency is
   pre-selected.
+- **No silent relabelling:** a cleared reference restores the previous currency and unit. When a
+  reference (applied or cleared) changes the price currency, typed expense amounts are removed with
+  a notice; if no currency was chosen, the card says they will be read in the new one. A typed price
+  whose unit does not fit a new energy type is removed with a notice. Choosing a currency in the
+  currency field relabels the expense rows, as their prefix shows.
+- **Reference age:** no age is computed on the client. Every reference shows its observation date
+  prominently and says it may be outdated; the evaluation judges staleness.
 - **Plug-in hybrids:** no position label when the selected vehicle is a plug-in hybrid, in
   addition to the warning-based rule below.
 - **Road mix, elevation, tolls, ferries** are displayed only; they do not change the estimate.

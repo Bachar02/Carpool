@@ -47,6 +47,7 @@ import {
   editPrice,
   effectiveAdvertisedCurrency,
   energyTypeOptions,
+  hasExpenseAmounts,
   newExpenseRow,
   withEnergyType,
   type FormState,
@@ -388,6 +389,7 @@ export function EvaluationForm({
             country={country}
             energyType={form.energyType}
             currentCurrency={form.priceCurrency}
+            hasExpenses={hasExpenseAmounts(form)}
             applied={form.priceReference}
             onApply={(price) => {
               onEdit(
@@ -397,6 +399,13 @@ export function EvaluationForm({
             }}
           />
         )}
+        <div role="status">
+          {form.priceCleared ? (
+            <p className="callout callout--warning">
+              <FormattedMessage id="form.price.cleared" />
+            </p>
+          ) : null}
+        </div>
         <TextField
           fieldKey="priceAmount"
           label={<FormattedMessage id="form.price.label" />}
@@ -529,6 +538,13 @@ export function EvaluationForm({
             <FormattedMessage id="form.expenses.count" values={{ count: form.expenses.length }} />
           </span>
         </button>
+        <div role="status">
+          {form.expensesCleared ? (
+            <p className="callout callout--warning">
+              <FormattedMessage id="form.expenses.cleared" />
+            </p>
+          ) : null}
+        </div>
         {showExpenses ? (
           <div className="expenses" id={`${ids}-expenses-panel`}>
             <p className="field__hint">
@@ -565,6 +581,7 @@ export function EvaluationForm({
                   onEdit(
                     (current) => ({
                       ...current,
+                      expensesCleared: false,
                       expenses: current.expenses.map((item) =>
                         item.id === row.id ? { ...item, ...patch } : item,
                       ),
@@ -619,6 +636,7 @@ export function EvaluationForm({
                           onEdit(
                             (current) => ({
                               ...current,
+                              expensesCleared: false,
                               expenses: current.expenses.filter((item) => item.id !== row.id),
                             }),
                             // Row indices shift: drop every expense error.

@@ -77,7 +77,13 @@ export interface FormState {
   observedOn: string;
   /** The applied price reference, while untouched. */
   priceReference: PriceReference | undefined;
+  /** Currency and unit from before the applied reference; restored when it is cleared. */
+  priceBefore: { currency: string; perUnit: EnergyUnit } | undefined;
+  /** A typed price was removed because its unit does not fit the new energy type (shown). */
+  priceCleared: boolean;
   expenses: ExpenseRow[];
+  /** Typed expense amounts were removed because the currency changed (shown). */
+  expensesCleared: boolean;
   /** No pre-selection: the number of people sharing is central to the result. */
   occupantCount: OccupantCount | null;
   costSharingMethod: CostSharingMethod;
@@ -122,7 +128,10 @@ export function createInitialFormState(reference: ReferenceData): FormState {
     pricePerUnit: options.priceUnits[0] ?? 'l',
     observedOn: '',
     priceReference: undefined,
+    priceBefore: undefined,
+    priceCleared: false,
     expenses: [],
+    expensesCleared: false,
     occupantCount: null,
     costSharingMethod: reference.defaults.cost_sharing_method,
     advertisedAmount: '',
@@ -130,7 +139,11 @@ export function createInitialFormState(reference: ReferenceData): FormState {
   };
 }
 
-/** Changing the energy type resets both units to the first ones valid for that type. */
+/**
+ * Changing the energy type resets the consumption unit to the first one valid for that type. The
+ * price unit is kept if it is still valid; otherwise a typed price is removed, never reread in
+ * another unit.
+ */
 export function withEnergyType(
   form: FormState,
   reference: ReferenceData,
@@ -140,19 +153,55 @@ export function withEnergyType(
   const options = energyTypeOptions(reference, energyType);
   // A looked-up price belongs to one energy type, and so does a looked-up consumption figure.
   const cleared = clearVariant(clearReferencePrice(form));
-  return {
+  const next = {
     ...cleared,
     energyType,
     consumptionUnit: options.consumptionUnits[0] ?? form.consumptionUnit,
-    pricePerUnit: options.priceUnits[0] ?? form.pricePerUnit,
   };
+  if (options.priceUnits.includes(cleared.pricePerUnit)) return next;
+  const pricePerUnit = options.priceUnits[0] ?? cleared.pricePerUnit;
+  return cleared.priceAmount.trim() === ''
+    ? { ...next, pricePerUnit }
+    : { ...next, pricePerUnit, priceAmount: '', observedOn: '', priceCleared: true };
 }
 
-/** Removes an untouched looked-up price (it no longer applies). Typed prices are kept. */
+export function hasExpenseAmounts(form: FormState): boolean {
+  return form.expenses.some((row) => row.amount.trim() !== '');
+}
+
+/**
+ * Expense amounts are in the price currency. When that currency changes from one to another
+ * without the user choosing it in the currency field, typed amounts are removed, not relabelled.
+ */
+function dropRelabelledExpenses(form: FormState, currency: string): Partial<FormState> {
+  if (form.priceCurrency === '' || form.priceCurrency === currency || !hasExpenseAmounts(form)) {
+    return {};
+  }
+  return { expenses: form.expenses.map((row) => ({ ...row, amount: '' })), expensesCleared: true };
+}
+
+/**
+ * Removes an untouched looked-up price (it no longer applies), with the currency and unit it had
+ * set. Typed prices are kept. A typed advertised price keeps the currency it was shown in.
+ */
 export function clearReferencePrice(form: FormState): FormState {
-  return form.priceReference === undefined
-    ? form
-    : { ...form, priceAmount: '', observedOn: '', priceReference: undefined };
+  if (form.priceReference === undefined) return form;
+  const currency = form.priceBefore?.currency ?? form.priceCurrency;
+  const pinsAdvertised =
+    form.advertisedAmount.trim() !== '' &&
+    form.advertisedCurrency === null &&
+    currency !== form.priceCurrency;
+  return {
+    ...form,
+    ...dropRelabelledExpenses(form, currency),
+    priceAmount: '',
+    priceCurrency: currency,
+    pricePerUnit: form.priceBefore?.perUnit ?? form.pricePerUnit,
+    observedOn: '',
+    priceReference: undefined,
+    priceBefore: undefined,
+    advertisedCurrency: pinsAdvertised ? form.priceCurrency : form.advertisedCurrency,
+  };
 }
 
 /** Drops an untouched looked-up consumption figure (the vehicle selection no longer holds). */
@@ -171,12 +220,20 @@ export function editPrice(
   patch: Partial<Pick<FormState, 'priceAmount' | 'priceCurrency' | 'pricePerUnit' | 'observedOn'>>,
 ): FormState {
   const observedOn = form.priceReference === undefined ? form.observedOn : '';
-  return { ...form, observedOn, ...patch, priceReference: undefined };
+  return {
+    ...form,
+    observedOn,
+    ...patch,
+    priceReference: undefined,
+    priceBefore: undefined,
+    priceCleared: false,
+  };
 }
 
 /**
  * Copies a price reference into the form, only on the user's request. A typed advertised price
- * keeps its own currency: it is never relabelled silently.
+ * keeps its own currency, and typed expense amounts in another currency are removed: nothing is
+ * relabelled silently.
  */
 export function applyPriceReference(form: FormState, reference: PriceReference): FormState {
   const keepsAdvertised =
@@ -186,6 +243,12 @@ export function applyPriceReference(form: FormState, reference: PriceReference):
     form.priceCurrency !== reference.currency;
   return {
     ...form,
+    ...dropRelabelledExpenses(form, reference.currency),
+    priceBefore:
+      form.priceReference === undefined
+        ? { currency: form.priceCurrency, perUnit: form.pricePerUnit }
+        : form.priceBefore,
+    priceCleared: false,
     priceAmount: reference.amount,
     priceCurrency: reference.currency,
     pricePerUnit: reference.per_unit,

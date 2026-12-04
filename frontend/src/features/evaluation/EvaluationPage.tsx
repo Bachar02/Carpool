@@ -154,6 +154,7 @@ export function EvaluationPage({
       vehicle.variant === null
         ? undefined
         : `${vehicle.make} ${vehicle.model}, ${vehicle.variant.label}`,
+    ownFigures: vehicle.variant !== null && form?.consumptionSource === undefined,
     powertrain: vehicle.variant?.powertrain,
     priceReference: form?.priceReference,
   };

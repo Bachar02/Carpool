@@ -781,6 +781,10 @@ a {
   color: var(--text-muted);
 }
 
+.found__observed {
+  font-weight: 700;
+}
+
 .found__warning {
   font-size: var(--text-sm);
   font-weight: 600;

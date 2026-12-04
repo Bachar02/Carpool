@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- lang/dir are updated at startup from the resolved locale (src/main.tsx). No inline scripts or
-     styles and no third-party resources: compatible with the ADR-0007 CSP
-     (default-src 'self'; connect-src 'self'), which is sent as an HTTP header by the server. -->
+     styles. The CSP is ADR-0007 plus the ADR-0010 map-tile sources (README, "Content-Security-
+     Policy"); it must be sent as an HTTP header by the host, and none is configured yet. -->
 <html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />

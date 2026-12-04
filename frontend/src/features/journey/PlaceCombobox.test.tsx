@@ -131,4 +131,36 @@ describe('PlaceCombobox', () => {
     await wait(SEARCH_DEBOUNCE_MS);
     expect(screen.getByRole('option', { name: /Alphaville/ })).toBeInTheDocument();
   });
+
+  it('keeps Retry and the fallback reachable by keyboard, and focus is not lost', async () => {
+    const places = vi
+      .fn<LookupApi['searchPlaces']>()
+      .mockResolvedValueOnce(down())
+      .mockResolvedValue(found([ORIGIN]));
+    renderWithIntl(
+      <>
+        <Harness api={fakeLookups({ places })} picked={() => undefined} />
+        <button type="button">Outside</button>
+      </>,
+    );
+    const focus = (element: HTMLElement) => {
+      act(() => {
+        element.focus();
+      });
+    };
+    focus(input());
+    type('Alp');
+    await wait(SEARCH_DEBOUNCE_MS);
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    focus(retry);
+    focus(screen.getByRole('button', { name: 'Manual' }));
+    expect(retry).toBeInTheDocument();
+    focus(retry);
+    fireEvent.click(retry);
+    expect(input()).toHaveFocus();
+    await wait(SEARCH_DEBOUNCE_MS);
+    expect(screen.getByRole('option', { name: /Alphaville/ })).toBeInTheDocument();
+    focus(screen.getByRole('button', { name: 'Outside' }));
+    expect(screen.queryByRole('option')).toBeNull();
+  });
 });

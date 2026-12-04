@@ -15,6 +15,7 @@ export function PriceSuggestions({
   country,
   energyType,
   currentCurrency,
+  hasExpenses,
   applied,
   onApply,
 }: {
@@ -22,6 +23,8 @@ export function PriceSuggestions({
   country: string | undefined;
   energyType: PriceEnergyType;
   currentCurrency: string;
+  /** Expense amounts have been typed: say what using a price does to them. */
+  hasExpenses: boolean;
   applied: PriceReference | undefined;
   onApply: (reference: PriceReference) => void;
 }) {
@@ -92,11 +95,29 @@ export function PriceSuggestions({
                 }}
               />
             </p>
+            {/*
+              No age is computed here (no client clock or threshold; the evaluation judges age),
+              so the date is prominent and every reference says it may be outdated.
+            */}
+            <p className="found__observed">
+              <FormattedMessage
+                id="price.observed"
+                values={{ date: fmt.date(price.observed_on) }}
+              />
+            </p>
+            <p className="found__sub">
+              <FormattedMessage
+                id={
+                  price.kind === 'regulated'
+                    ? 'price.mayBeOutdated.regulated'
+                    : 'price.mayBeOutdated.average'
+                }
+              />
+            </p>
             <p className="found__source">
               <FormattedMessage
                 id="price.source"
                 values={{
-                  date: fmt.date(price.observed_on),
                   source: (
                     <a href={price.source_url} target="_blank" rel="noreferrer">
                       <bdi>{price.source_name}</bdi>
@@ -113,6 +134,20 @@ export function PriceSuggestions({
                     to: <Value>{price.currency}</Value>,
                     from: <Value>{currentCurrency}</Value>,
                   }}
+                />
+                {hasExpenses ? (
+                  <>
+                    {' '}
+                    <FormattedMessage id="price.clearsExpenses" />
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+            {currentCurrency === '' && hasExpenses && !inUse ? (
+              <p className="found__warning">
+                <FormattedMessage
+                  id="price.labelsExpenses"
+                  values={{ to: <Value>{price.currency}</Value> }}
                 />
               </p>
             ) : null}
