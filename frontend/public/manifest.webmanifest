@@ -1,0 +1,26 @@
+{
+  "name": "Carpool Price Evaluator",
+  "short_name": "Carpool Price",
+  "description": "Estimate the fuel or energy cost of a shared car trip and compare an advertised carpool price with an indicative cost-sharing contribution.",
+  "lang": "en",
+  "dir": "auto",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f4e79",
+  "icons": [
+    {
+      "src": "/icons/placeholder-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/placeholder-icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

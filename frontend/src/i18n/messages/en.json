@@ -1,0 +1,6 @@
+{
+  "app.title": "Carpool Price Evaluator",
+  "app.description": "Estimate the fuel or energy cost of a shared car trip and see how an advertised carpool price compares with an indicative cost-sharing contribution. Every estimate explains its assumptions.",
+  "app.status": "This is an early preview. The trip evaluation form is not available yet.",
+  "app.workingName": "Working name; the final product name has not been decided."
+}

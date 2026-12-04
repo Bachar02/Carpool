@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- lang/dir are updated at startup from the resolved locale (src/main.tsx). No inline scripts or
+     styles and no third-party resources: compatible with the ADR-0007 CSP
+     (default-src 'self'; connect-src 'self'), which is sent as an HTTP header by the server. -->
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Estimate the fuel or energy cost of a shared car trip and compare an advertised carpool price with an indicative cost-sharing contribution."
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#1f4e79" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/placeholder-icon.svg" type="image/svg+xml" />
+    <title>Carpool Price Evaluator</title>
+  </head>
+  <body>
+    <noscript>This application requires JavaScript.</noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
