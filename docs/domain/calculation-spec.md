@@ -179,6 +179,9 @@ M1 clarifications (Agent 3, 2026-12-04). These cover cases the rules above left 
 - A `provider_id` that does not match the contract pattern or length, or a `retrieved_at` that is not an RFC 3339 date-time, is `invalid_type` (consistent with malformed dates).
 - A body that is not strict JSON gives HTTP 400 `malformed_request`: invalid UTF-8, duplicate object keys, `NaN`/`Infinity`, nesting too deep to parse, or a top level that is not an object.
 - The name of an unknown field appears in its pointer (RFC 6901-escaped); its value never does.
+- `retrieved_at` accepts exactly `YYYY-MM-DDTHH:MM:SS[.fraction](Z|±hh:mm)`, with `T`/`t` and `Z`/`z` accepted in either case and seconds `00`–`59`. A leap second (`:60`) or a space instead of `T` is `invalid_type`. It is provenance metadata with no effect on the calculation (review Q-52).
+- The consumption value, including `0`, is checked only in phase 3 (as in X05), so it is not reported when any phase 1–2 error exists (review Q-54).
+- The consumption hard-range check depends only on the energy type and the consumption unit. It runs when the consumption unit is compatible, even if `/energy_price/per_unit` is incompatible, and both errors are reported (review Q-51).
 
 Rules:
 
