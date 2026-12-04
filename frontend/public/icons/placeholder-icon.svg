@@ -1,7 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Placeholder icon">
-  <!-- PLACEHOLDER icon (M1). Replace with final artwork before release. -->
-  <rect width="512" height="512" rx="96" fill="#1f4e79"/>
-  <circle cx="176" cy="336" r="40" fill="#ffffff"/>
-  <circle cx="336" cy="336" r="40" fill="#ffffff"/>
-  <path d="M112 296 L152 200 H360 L400 296 Z" fill="none" stroke="#ffffff" stroke-width="28" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Carpool Price Evaluator">
+  <!-- Interim mark (UI preview): a shared route through three stops. Final artwork is pending;
+       the file keeps its placeholder name until then. -->
+  <rect width="512" height="512" rx="144" fill="#3a3fd8"/>
+  <path d="M128 344 C 176 344, 192 168, 256 168 S 336 344, 384 344" fill="none" stroke="#ffffff" stroke-width="36" stroke-linecap="round"/>
+  <circle cx="128" cy="344" r="36" fill="#ffffff"/>
+  <circle cx="384" cy="344" r="36" fill="#ffffff"/>
+  <circle cx="256" cy="168" r="36" fill="#ffffff"/>
 </svg>

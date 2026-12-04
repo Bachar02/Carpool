@@ -1,21 +1,12 @@
-import { FormattedMessage } from 'react-intl';
+import type { EvaluationApi } from './api/types';
+import { EvaluationPage } from './features/evaluation/EvaluationPage';
 
-/** M1 application shell: no forms and no calculations (the evaluation UI arrives in M3). */
-export function App() {
-  return (
-    <main className="app-shell">
-      <h1>
-        <FormattedMessage id="app.title" />
-      </h1>
-      <p className="app-shell__description">
-        <FormattedMessage id="app.description" />
-      </p>
-      <p className="app-shell__status" role="status">
-        <FormattedMessage id="app.status" />
-      </p>
-      <p className="app-shell__note">
-        <FormattedMessage id="app.workingName" />
-      </p>
-    </main>
-  );
+export interface AppProps {
+  /** Injected in tests; defaults to the implementation selected by VITE_API_MODE. */
+  createApi?: () => Promise<EvaluationApi>;
+}
+
+/** Application root: the evaluation experience (UI preview, early M3). */
+export function App({ createApi }: AppProps) {
+  return createApi === undefined ? <EvaluationPage /> : <EvaluationPage createApi={createApi} />;
 }
