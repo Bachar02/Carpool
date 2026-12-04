@@ -1,0 +1,4 @@
+[
+{"id":"us","dataset_name":"US EPA / DOE fueleconomy.gov vehicle data","dataset_url":"https://www.fueleconomy.gov/feg/download.shtml","retrieved_on":"2026-12-04"},
+{"id":"fr","dataset_name":"ADEME Car Labelling (Licence Ouverte)","dataset_url":"https://data.ademe.fr/datasets/ademe-car-labelling","retrieved_on":"2026-12-04"}
+]

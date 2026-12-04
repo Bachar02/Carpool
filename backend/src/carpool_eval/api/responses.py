@@ -230,6 +230,9 @@ _TITLES: Final = {
     "not_found": "Not found",
     "method_not_allowed": "Method not allowed",
     "internal_error": "Internal error",
+    "no_route": "No route",
+    "provider_unavailable": "Provider unavailable",
+    "provider_timeout": "Provider timeout",
 }
 
 

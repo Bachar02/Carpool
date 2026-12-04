@@ -11,9 +11,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from urllib.parse import urlsplit
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CURRENCY_TABLE_PATH = _BACKEND_ROOT / "data" / "iso4217.csv"
+DEFAULT_LOOKUP_DATA_DIR = _BACKEND_ROOT / "data" / "lookups"
+DEFAULT_PHOTON_URL = "https://photon.komoot.io"
+DEFAULT_VALHALLA_URL = "https://valhalla1.openstreetmap.de"
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 class Environment(StrEnum):
@@ -35,10 +40,53 @@ class ConfigurationError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class ProviderSettings:
+    enabled: bool
+    base_url: str
+    timeout_seconds: int
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     environment: Environment
     log_level: LogLevel
     currency_table_path: Path
+    lookup_data_dir: Path
+    photon: ProviderSettings
+    valhalla: ProviderSettings
+
+
+def _is_allowed_url(url: str) -> bool:
+    """HTTPS, or plain HTTP to loopback only. No credentials, query or fragment."""
+    try:
+        parts = urlsplit(url)
+        _ = parts.port  # raises on an invalid port
+    except ValueError:
+        return False
+    if not parts.hostname or any(char.isspace() or char in "@?#\\" for char in url):
+        return False
+    return parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in _LOOPBACK_HOSTS)
+
+
+def _parse_provider(
+    env: Mapping[str, str], name: str, default_url: str, default_timeout: int, problems: list[str]
+) -> ProviderSettings:
+    enabled = env.get(f"CARPOOL_{name}_ENABLED") or "true"
+    if enabled not in ("true", "false"):
+        problems.append(f"CARPOOL_{name}_ENABLED must be one of: true, false.")
+    url = env.get(f"CARPOOL_{name}_URL") or default_url
+    if not _is_allowed_url(url):
+        problems.append(
+            f"CARPOOL_{name}_URL must be an https URL (http only for loopback) "
+            "without credentials, query or fragment."
+        )
+    raw_timeout = env.get(f"CARPOOL_{name}_TIMEOUT_SECONDS") or str(default_timeout)
+    timeout = default_timeout
+    if raw_timeout.isascii() and raw_timeout.isdigit() and 1 <= int(raw_timeout) <= 60:
+        timeout = int(raw_timeout)
+    else:
+        problems.append(f"CARPOOL_{name}_TIMEOUT_SECONDS must be a whole number from 1 to 60.")
+    return ProviderSettings(enabled == "true", url, timeout)
 
 
 def _parse_enum[E: StrEnum](
@@ -75,10 +123,20 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             f"(expected a readable file at {currency_table_path})."
         )
 
+    raw_data_dir = source.get("CARPOOL_LOOKUP_DATA_DIR") or ""
+    lookup_data_dir = Path(raw_data_dir) if raw_data_dir else DEFAULT_LOOKUP_DATA_DIR
+    if raw_data_dir and not lookup_data_dir.is_dir():
+        problems.append("CARPOOL_LOOKUP_DATA_DIR must point to an existing directory.")
+    photon = _parse_provider(source, "PHOTON", DEFAULT_PHOTON_URL, 3, problems)
+    valhalla = _parse_provider(source, "VALHALLA", DEFAULT_VALHALLA_URL, 10, problems)
+
     if problems:
         raise ConfigurationError("Invalid configuration:\n- " + "\n- ".join(problems))
     return Settings(
         environment=environment,
         log_level=log_level,
         currency_table_path=currency_table_path,
+        lookup_data_dir=lookup_data_dir,
+        photon=photon,
+        valhalla=valhalla,
     )

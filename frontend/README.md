@@ -1,8 +1,10 @@
 # Frontend (web client)
 
-**Owner:** Agent 2. **Status: M1 scaffold only.** There is no evaluation UI yet (that is M3). This
-package contains the app shell, the generated API types, the API client boundary, a fixture-backed
-mock API, and the lint rules that keep business arithmetic out of the client.
+**Owner:** Agent 2. **Status: route-first milestone (`docs/product/route-first-direction.md`).**
+A mobile-first landing with From / To search, routes on a map, vehicle and energy-price lookups,
+then the evaluation and its full explanation, all against the real backend. Manual entry of
+distance, consumption and price remains as a secondary path. Types are generated from both
+contracts (`openapi.yaml`, `lookups.openapi.yaml`).
 
 Stack (ADR-0002): React + TypeScript (strict) + Vite, FormatJS `react-intl`, Vitest + Testing
 Library, ESLint + Prettier. Installable PWA metadata (no service worker in M1).
@@ -18,6 +20,10 @@ npm run dev        # http://127.0.0.1:5173; /api is proxied to the backend on 12
 npm run dev:mock   # same, but the client replays contract fixtures (no backend needed)
 ```
 
+To use the app locally, start the backend first (`cd backend && uv run python -m carpool_eval`,
+see the root README), then `npm run dev` and open http://127.0.0.1:5173. Without the backend the
+page shows "Can't reach the evaluation service" with a retry button.
+
 ## Scripts and quality gates
 
 | Command                           | Purpose                                                                                                                                                                                       |
@@ -25,7 +31,7 @@ npm run dev:mock   # same, but the client replays contract fixtures (no backend 
 | `npm run typecheck`               | `tsc -b` over app, test and tooling configs                                                                                                                                                   |
 | `npm run lint`                    | ESLint (type-checked, zero warnings allowed), includes the no-client-arithmetic rules                                                                                                         |
 | `npm test`                        | Vitest, single run (`npm run test:watch` for watch mode)                                                                                                                                      |
-| `npm run gen:api`                 | Regenerates `src/api/generated/schema.ts` from `../contracts/openapi.yaml`                                                                                                                    |
+| `npm run gen:api`                 | Regenerates `src/api/generated/{schema,lookups}.ts` from `../contracts/`                                                                                                                      |
 | `npm run gen:api -- --check`      | **Drift check**: exits 1 if the committed file differs from a fresh generation; writes nothing. `npm run gen:api:check` is an identical alias.                                                |
 | `npm run build`                   | Typecheck, then production build to `dist/` (fails if `VITE_API_MODE=mock`, in any mode)                                                                                                      |
 | `npm run check:dist`              | Scans `dist/` for mock/fixture markers (`MOCK:`, `mock_router`, `"synthetic"`, ...); exits 1 if found                                                                                         |
@@ -48,15 +54,26 @@ src/
     problem.ts                  problem+json parsing (forward compatible with new codes)
     mock/mockEvaluationApi.ts   MOCK implementation replaying contract fixtures
     index.ts                    createEvaluationApi(): picks http or mock from VITE_API_MODE
-  format/                       The ONLY place that formats numbers (exact Intl formatting)
+  features/evaluation/
+    EvaluationPage.tsx          Orchestration: reference load, form state, submit, outcomes, focus
+    states.tsx                  Loading skeletons, reference failure, submission alerts
+    form/                       formState (strings as typed), buildRequest (contract request +
+                                empty-required check), fields (RFC 6901 pointer -> field), controls,
+                                ErrorSummary, EvaluationForm
+    presentation/               comparisonPresentation (presentation rule), messageIds (contract
+                                code -> message id), NoteText, useFormat (src/format/ + <bdi>)
+    results/                    ResultsView sections, ComparisonCard, CalculationDetails
+  format/                       The ONLY place that formats numbers and dates (exact Intl formatting)
   i18n/                         Locale resolution, text direction, ICU message catalogues
-  App.tsx, main.tsx, styles.css App shell
+  ui/                           AppShell (header, footer, brand mark), DOM focus helpers
+  test/                         Test helpers: contract fixtures, fake EvaluationApi, render with intl
+  App.tsx, main.tsx, styles.css App root and the visual system (plain CSS, logical properties)
 eslint/no-client-arithmetic.js  Plan §7 lint rules (+ test proving they reject violations)
 eslint/client-arithmetic-plugin.js  Local rules: api-value-operators, no-global-object-alias (+ RuleTester)
 scripts/gen-api.mjs             Type generation and drift check
 scripts/check-dist.mjs          Build-output scan for mock/fixture markers
 tooling/api-mode.ts             VITE_API_MODE resolution and the no-mock-in-builds rule
-public/manifest.webmanifest     PWA manifest; icons/placeholder-*.svg are PLACEHOLDERS
+public/manifest.webmanifest     PWA manifest; icons/placeholder-*.svg hold an interim mark (final artwork pending)
 ```
 
 ## API boundary
@@ -116,6 +133,78 @@ It does not validate: e.g. fixture X12's `3.0` integer case is a server-only str
 (review Q-49), and in JavaScript `3.0` and `3` are the same value. **E28 and E29 have identical
 requests** and differ only in `evaluated_at`; pass `createMockEvaluationApi({ evaluatedAt })` to
 choose one, otherwise the mock reports the ambiguity as a `mock_error`.
+
+## Route-first flow
+
+- **Lookups** (`src/api/lookups.ts`, `LookupApi`) only suggest inputs. Every lookup has loading,
+  empty, error and retry states (`features/lookup/`), and none blocks manual entry. A changed
+  query aborts the previous request and a late answer is never shown (`useLookup`).
+- **Place search:** ARIA combobox, 400 ms debounce, 3 characters minimum, at most one request per
+  second from this page, repeated queries answered from memory.
+- **Map:** MapLibre GL is loaded lazily, only when there is a route. Style
+  `https://tiles.openfreemap.org/styles/liberty`; attribution is always shown. Without WebGL or
+  tiles the route cards carry the information.
+- **Provenance:** an untouched looked-up distance, consumption or price is sent with
+  `source {kind: provider, provider_id, retrieved_at}`; any edit makes it `user_entered`. The
+  distance is the route's string, unchanged. A price reference is applied only on request, never
+  converted, and drops out when the departure country or energy type changes. No currency is
+  pre-selected.
+- **No silent relabelling:** a cleared reference restores the previous currency and unit. When a
+  reference (applied or cleared) changes the price currency, typed expense amounts are removed with
+  a notice; if no currency was chosen, the card says they will be read in the new one. A typed price
+  whose unit does not fit a new energy type is removed with a notice, and so is a typed consumption
+  (with its basis); units that stay valid are kept. Choosing a currency in the
+  currency field relabels the expense rows, as their prefix shows.
+- **Reference age:** no age is computed on the client. Every reference shows its observation date
+  prominently and says it may be outdated; the evaluation judges staleness.
+- **Plug-in hybrids:** no position label when the selected vehicle is a plug-in hybrid, in
+  addition to the warning-based rule below.
+- **Road mix, elevation, tolls, ferries** are displayed only; they do not change the estimate.
+- **`src/format/approx.ts`** is the one place with route arithmetic (hours and minutes, rounded
+  distances, bar positions). It is presentation only and never feeds a request. Review changes.
+- **Mock mode** has no lookup data: every lookup reports "unavailable", so only the manual path
+  can be exercised. The mock also matches evaluation requests exactly.
+
+### Content-Security-Policy (ADR-0010 §4)
+
+The deployed CSP needs, in addition to ADR-0007: `connect-src 'self' https://tiles.openfreemap.org`,
+`img-src 'self' data: blob: https://tiles.openfreemap.org` and `worker-src 'self' blob:`. The
+MapLibre worker is bundled as a same-origin asset. The built app has **not** been run under this
+policy yet.
+
+## Evaluation UI
+
+Presentation rules implemented in `src/features/evaluation/` (all values come from the response
+and are formatted by `src/format/`; nothing is computed):
+
+- **Form.** Every input is kept as the typed string and sent trimmed. Empty optional parts
+  (`observed_on`, `additional_expenses`, `advertised_price`) are omitted. The only client check is
+  that required fields are not empty; it reports the contract's `required` code on the contract
+  pointer, so it displays exactly like a server 422. Consumption basis and occupant count have no
+  pre-selection (they change the result substantially); energy type (petrol), distance unit (km),
+  and the reference's `defaults.cost_sharing_method` are pre-selected and visible.
+  Occupant counts 2-8 (including the driver) and the matching passenger counts are literal
+  constants (`OCCUPANT_OPTIONS`); a test checks that their ends equal the reference bounds. Expense rows use the energy-price currency and are capped by
+  `bounds.max_additional_expenses` (an equality check on the row count).
+- **422 mapping.** `fields.ts` maps pointers to fields by prefix; unmapped pointers (e.g.
+  `/notes`) and `unrecognized` codes get generic messages in the error summary. Inline errors use
+  `aria-invalid` and `aria-describedby`; summary links focus the field.
+- **Outcomes.** `ok` (focus moves to the results heading; on narrow screens it is scrolled into
+  view), `validation_failed`, `problem` (message per code, retry except for `payload_too_large`),
+  `network_error` (timeout vs network), `unexpected_response`, `mock_error` (labelled as mock).
+  Inputs are never cleared. A result is marked "Inputs changed" when the form differs from the
+  submitted form.
+- **Comparison (`comparisonPresentation`).** Position label and a three-zone categorical scale
+  (no proportional placement). `above_range` shows the limitations and the confidence level in the
+  card. If `warnings` contains `official_rating_below_typical_range`, no label or marker is shown
+  (PO decision Q-80): the advertised price and the range are shown side by side with an
+  explanation. `official_rating_may_understate` is shown in the card whenever the basis is
+  `official_rating`. `energy_price_zero` adds a note that only listed expenses are covered.
+  `difference_from_point` appears only in "How this was calculated".
+- **Codes.** Every contract code maps to a message through `Record<ContractUnion, id>` tables
+  (typecheck fails on a new code); unknown codes from a newer backend get a generic message.
+  `presentation/messages.test.ts` also checks that every id used exists and that the catalogue
+  contains no judging wording (§10.3).
 
 ## Rule: no client-side business arithmetic (plan §7, calculation-spec §9)
 
@@ -229,11 +318,13 @@ engine for the fallback.
 
 ## Security and privacy (ADR-0005, ADR-0007)
 
-- No analytics, tracking, third-party scripts, fonts or CDNs. System fonts only.
+- No analytics, tracking, third-party scripts, fonts or CDNs. System fonts only. The one
+  third-party request from the browser is for map style and tiles (OpenFreeMap); place search and
+  routing go through our backend, in POST bodies. The interface says so (ADR-0010 §5).
 - `index.html` has no inline scripts or styles; the built `dist/index.html` references only
   same-origin `/assets/*`. It is compatible with the ADR-0007 CSP, which the server sends as a
   header. (A `<meta>` CSP is not used: Vite's dev server injects an inline HMR preamble.)
-- Nothing is written to `localStorage` or `sessionStorage` in M1 (tested).
+- Nothing is written to `localStorage` or `sessionStorage`, including places (tested).
 - No secrets in frontend env files: every `VITE_*` value is public. See `.env.example`.
 
 ## Dependencies
@@ -244,6 +335,7 @@ Runtime:
 | -------------------- | -------------------------------- | ------------ |
 | `react`, `react-dom` | UI library (ADR-0002)            | MIT          |
 | `react-intl`         | FormatJS ICU messages (ADR-0002) | BSD-3-Clause |
+| `maplibre-gl`        | Route map, lazy-loaded           | BSD-3-Clause |
 
 Development:
 
@@ -274,16 +366,32 @@ Development:
   today), so a German browser would see `€1,234.50`. In M3, format numbers, money and dates with
   the user's `navigator.languages` locale (validated with `Intl.NumberFormat.supportedLocalesOf`)
   and use the catalogue locale for text only (CLAUDE.md §4).
-- **Q-95 - bidi isolation of money.** The `"<amount> <currency>"` fallback and formatted values
-  are not bidi-isolated; in RTL pages a negative amount can be visually reordered. M3 components
-  render values inside `<bdi>` (or `dir="ltr"` spans).
+- **Q-95 - bidi isolation of money.** Done for the evaluation UI: formatted values are rendered
+  inside `<bdi class="value">` (`presentation/useFormat.tsx`). Not yet verified visually in an RTL
+  locale (M4).
 
-## Known limitations (M1)
+## Known limitations
 
-- No evaluation UI, forms, or result presentation (M3). The app shell does not call the API yet.
-- PWA icons are SVG placeholders. Some platforms need PNG icons (192/512) for installation; final
-  artwork is pending. No service worker (offline support is not in M1 scope).
+- The map, combobox and layout have been checked in desktop Chrome only (390, 320 and 1280 px);
+  not on real phones, other browsers, with screen readers, or in an RTL locale.
+- The PWA has no service worker: nothing works offline.
+- MapLibre adds about 300 kB gzipped plus a 524 kB worker, downloaded only once a route exists.
+- Vehicle market names come from the market id as a region code.
+
+- **Decimal separator.** Inputs must use a dot (`6.5`); a localized comma (`6,5`) is sent as typed
+  and rejected by the server with `invalid_decimal` (the hint and the error message say so).
+  Localized-decimal normalization is out of scope.
+- **Currency picker** is a native `<select>` (type-ahead by code works); there is no free-text
+  search.
+- **Mock mode and omitted expenses.** The form omits an empty `additional_expenses`, while most
+  fixtures send `[]`; the mock matches requests exactly, so in `npm run dev:mock` only fixtures
+  without that member (e.g. E26) or with expenses match. Use the real backend for manual testing.
+- **Field-error `params`** have no fixed keys in the contract; `min`/`max` are shown when present,
+  otherwise a generic message per code (the field hints show the reference bounds).
+- **Dates** (`observed_on`, `evaluated_at`) are shown in UTC via `src/format/date.ts`.
+- Only the `en` catalogue exists; RTL behaviour relies on logical CSS, `dir` and `<bdi>`, but is
+  not yet visually verified with a real RTL catalogue (M4). Numbers use the catalogue locale (Q-94).
+- PWA icons are interim SVG marks (files keep their `placeholder-` names). Some platforms need PNG
+  icons (192/512) for installation. No service worker.
 - 200 responses are trusted to match the contract (no runtime schema validation in the client).
 - The mock API covers only fixture requests; it is not a backend substitute.
-- Only the `en` catalogue exists; RTL behaviour is implemented via logical CSS and `dir`, but not
-  yet visually verified with a real RTL catalogue (M4).

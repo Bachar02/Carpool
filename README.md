@@ -5,7 +5,27 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 ## Status
 
 - **M0 (architecture, specifications, contracts):** closed on 2026-12-03 ([resolution](docs/reviews/M0-review-resolution.md)).
-- **M1 (core domain and calculator):** implementation complete. Product-owner decisions are pending before M3 ([exit report](docs/reviews/M1-exit-report.md)). The backend evaluation engine and API (`POST /v1/evaluations`, `GET /v1/reference`, `GET /health`) and the frontend scaffold exist. The evaluation UI (M3) and provider lookups (M2) do not.
+- **M1 (core domain and calculator):** implementation complete. Product-owner decisions are pending before M3 ([exit report](docs/reviews/M1-exit-report.md)). The backend evaluation engine and API (`POST /v1/evaluations`, `GET /v1/reference`, `GET /health`) and the frontend scaffold exist. Lookup endpoints are described below.
+
+- **Route-first preview (branch `ui/evaluation-flow`):** place search, routes on a map, vehicle selection (US and French datasets), reference energy prices and the estimate work locally ([direction](docs/product/route-first-direction.md), [providers](docs/adr/0010-route-first-lookups.md)). Search and routing use free public services that are not approved for public deployment. Manual entry remains available.
+
+## Run the app locally
+
+Use two terminals. Prerequisites are under [Setup](#setup).
+
+```sh
+# terminal 1: the calculation API on http://127.0.0.1:8000
+cd backend
+uv sync
+uv run python -m carpool_eval
+
+# terminal 2: the web app on http://127.0.0.1:5173 (calls the API through /api)
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:5173/. Place search, routing and map tiles need internet access. If the API is not running, the page says it cannot reach the evaluation service and offers a retry.
 
 ## Documents
 

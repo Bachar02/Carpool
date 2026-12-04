@@ -1,7 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Placeholder icon">
-  <!-- PLACEHOLDER maskable icon (M1): full-bleed background, artwork inside the 80% safe zone. -->
-  <rect width="512" height="512" fill="#1f4e79"/>
-  <circle cx="196" cy="316" r="30" fill="#ffffff"/>
-  <circle cx="316" cy="316" r="30" fill="#ffffff"/>
-  <path d="M148 286 L178 214 H334 L364 286 Z" fill="none" stroke="#ffffff" stroke-width="22" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Carpool Price Evaluator">
+  <!-- Interim maskable mark (UI preview): full-bleed background, artwork inside the 80% safe
+       zone. Final artwork is pending; the file keeps its placeholder name until then. -->
+  <rect width="512" height="512" fill="#06251f"/>
+  <path d="M160 328 C 196 328, 208 192, 256 192 S 316 328, 352 328" fill="none" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="160" cy="328" r="28" fill="#ffffff"/>
+  <circle cx="352" cy="328" r="28" fill="#ffffff"/>
+  <circle cx="256" cy="192" r="28" fill="#ffffff"/>
 </svg>

@@ -451,6 +451,11 @@ The former items were decided: limits as D10/D11, occupancy as D12 (option C). T
 2. **Hard minimum for plug-in hybrid ratings** (review Q-44): official PHEV ratings below 0.5 L/100 km would be rejected by L2. Whether such ratings occur has not been verified.
 3. **Comparison for low official ratings** (review Q-45): without a cap, a PHEV estimate based on its official rating can label an offer `above_range` when real consumption is probably higher. The warning and the `official_rating_may_understate` assumption disclose this.
 
+   **Interim client rule (product owner, 2026-12-04, review Q-80).** If `warnings` contains `official_rating_below_typical_range`, clients show **no comparison position label** (below, within or above). They show the advertised price, the presented range and an explanation instead.
+   - This decides presentation only: the API response, methodology v1.0.0 and the fixtures are unchanged.
+   - Q-81 (plug-in hybrids rated at 2 L/100 km or more) cannot be detected in v1. For those, clients show the `official_rating_may_understate` assumption next to the comparison.
+   - The full decision on Q-45 and Q-80 to Q-83 is still due at the pre-M3 review.
+
 ## 14. Versioning
 
 - `methodology_version` (this document, semver) is returned with every result. Any change to formulas, constants, bands, bounds, rounding or codes bumps it: patch for a fix, minor for added behaviour, major for a semantic change.
