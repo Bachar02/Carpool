@@ -57,10 +57,11 @@ ignore = [
     "PLR2004", # magic values: limits are named in domain/limits.py; tests compare literals
     "TRY003",  # long messages in exceptions are fine for internal errors
     "PLR0913", # explicit keyword-only signatures are preferred over parameter objects here
+    "RUF001", "RUF002", "RUF003", # the specs use typographic symbols (×, ÷, –, ≤) on purpose
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "PLR0915", "FBT", "PLR0912"]
+"tests/**" = ["S101", "S105", "E501", "PLR0915", "PLR0917", "FBT", "PLR0912"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -106,7 +107,7 @@ forbidden_modules = ["carpool_eval.adapters"]
 [dependency-groups]
 dev = [
     "coverage[toml]>=7.18.0",
-    "httpx>=0.29.0",
+    "httpx2>=2.17.1",
     "hypothesis>=6.170.28",
     "import-linter>=2.17",
     "jsonschema>=4.23",
