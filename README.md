@@ -9,6 +9,8 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 
 - **Route-first preview (branch `ui/evaluation-flow`):** place search, routes on a map, vehicle selection (US and French datasets), reference energy prices and the estimate work locally ([direction](docs/product/route-first-direction.md), [providers](docs/adr/0010-route-first-lookups.md)). Search and routing use free public services that are not approved for public deployment. Manual entry remains available.
 
+- **Consumption prediction (branch `feature/route-prediction`, experimental):** beside the rating-based estimate, `POST /v1/predictions` adjusts a petrol car's official rating for the route's average speed. It gives a figure only for trips like those it was tested on (up to 20.1 km, average speed 13.1 to 87.9 km/h), so most intercity trips get none. Hybrid, diesel and electric cars get none either. Its error against official ratings has not been measured. It is not production-ready ([ADR-0011](docs/adr/0011-consumption-prediction.md), [evaluation](docs/ml/evaluation-report.md), [review](docs/reviews/prediction-review.md)).
+
 ## Run the app locally
 
 Use two terminals. Prerequisites are under [Setup](#setup).
@@ -44,6 +46,9 @@ Open http://127.0.0.1:5173/. Place search, routing and map tiles need internet a
 | [docs/reviews/](docs/reviews/) | Independent review findings |
 | [docs/plans/M1-execution-plan.md](docs/plans/M1-execution-plan.md) | Approved M1 plan |
 | [docs/data/](docs/data/) | Data provenance and provider research (Agent 4) |
+| [docs/domain/prediction-spec.md](docs/domain/prediction-spec.md) | Consumption prediction rules and when no figure is given |
+| [docs/ml/](docs/ml/) | Model method and evaluation results |
+| [contracts/predictions.openapi.yaml](contracts/predictions.openapi.yaml) | Prediction API contract |
 
 ## Setup
 
@@ -87,4 +92,10 @@ Quality gates: `npm run check` runs typecheck, lint, tests, the API type drift c
 ```sh
 uvx detect-secrets@1.5.0 scan             # results must be empty; scans tracked files
 uvx openapi-spec-validator contracts/openapi.yaml
+uvx openapi-spec-validator contracts/lookups.openapi.yaml
+uvx openapi-spec-validator contracts/predictions.openapi.yaml
 ```
+
+### Model pipeline (`ml/`)
+
+The app does not need it: the fitted model is committed in `backend/data/models/`. To run its tests: `cd ml && uv run pytest`. Reproducing the fit needs the VED dataset; see [ml/README.md](ml/README.md).
