@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "model_id": "ved_speed_curve",
+  "version": "1.0.0",
+  "kind": "physics_informed_regression",
+  "maturity": "experimental",
+  "dataset": {
+    "name": "Vehicle Energy Dataset (VED)",
+    "url": "https://github.com/gsoh/VED",
+    "licence": "Apache-2.0",
+    "retrieved_on": "2026-12-04"
+  },
+  "reference_temperature_c": "20",
+  "powertrains": {
+    "petrol": {
+      "a": "16.8939564324",
+      "b": "0.6071638714",
+      "c": "0.000013654868",
+      "speed_min_kmh": "13.1",
+      "speed_max_kmh": "87.9",
+      "distance_max_km": "20.1",
+      "temperature": [
+        {
+          "celsius": "-10",
+          "factor": "1"
+        },
+        {
+          "celsius": "38",
+          "factor": "1"
+        }
+      ],
+      "interval_coverage_percent": 80,
+      "intervals": [
+        {
+          "min_distance_km": "0",
+          "low_ratio": "0.841",
+          "high_ratio": "1.241"
+        },
+        {
+          "min_distance_km": "3",
+          "low_ratio": "0.86",
+          "high_ratio": "1.144"
+        },
+        {
+          "min_distance_km": "8",
+          "low_ratio": "0.88",
+          "high_ratio": "1.119"
+        },
+        {
+          "min_distance_km": "15",
+          "low_ratio": "0.897",
+          "high_ratio": "1.12"
+        }
+      ],
+      "evaluation": {
+        "route_blind_mape_percent": "14.54",
+        "model_mape_percent": "9.78",
+        "held_out_trips": 14932,
+        "held_out_vehicles": 193
+      }
+    }
+  }
+}
