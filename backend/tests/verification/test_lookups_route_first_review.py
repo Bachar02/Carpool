@@ -20,7 +20,7 @@ from tests.api.lookup_support import (
     route_reply,
 )
 
-SECRET = "ZZSECRETPLACE"
+SECRET = "ZZSECRETPLACE"  # pragma: allowlist secret
 BODY = {
     "origin": {"lat": "11.1111111", "lon": "22.2222222"},
     "destination": {"lat": "33.3333333", "lon": "44.4444444"},
@@ -89,7 +89,7 @@ def test_no_place_reaches_any_logger_or_response(
     [
         "http://example.org",
         "file:///etc/passwd",
-        "https://user:pw@example.org",
+        "https://user:pw@example.org",  # pragma: allowlist secret
         "https://example.org?x=1",
         "https://example.org#x",
         "https://exa mple.org",

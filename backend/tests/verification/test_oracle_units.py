@@ -23,6 +23,10 @@ BLACK_BOX_MODULES = frozenset(
         "test_api_adversarial.py",
         "test_api_adversarial_wave3.py",
         "test_api_adversarial_wave4.py",
+        # Route-first review: checks startup configuration through the same seam.
+        "test_lookups_route_first_review.py",
+        # Prediction review: black box over HTTP, figures recomputed from the artifact.
+        "test_prediction_review.py",
     }
 )
 SEAM_MODULES = frozenset({"carpool_eval.main", "carpool_eval.config"})

@@ -21,10 +21,13 @@ _LONGITUDE: Final = re.compile(r"-?(0|[1-9][0-9]{0,2})(\.[0-9]{1,7})?")
 _COUNTRY: Final = re.compile(r"[A-Z]{2}")
 QUERY_MIN_LENGTH: Final = 3
 QUERY_MAX_LENGTH: Final = 120
+SEARCH_MIN_LENGTH: Final = 2
+SEARCH_MAX_LENGTH: Final = 60
+MARKET_MAX_LENGTH: Final = 8
 VEHICLE_PARAMETERS: Final = (("market", 8), ("make", 60), ("model", 100))
 
 
-class _Errors:
+class ErrorCollector:
     """The first error per pointer wins."""
 
     def __init__(self) -> None:
@@ -50,7 +53,7 @@ class _Errors:
 def validate_place_search(
     raw: Mapping[str, object],
 ) -> tuple[str, SearchLanguage] | ValidationFailure:
-    errors = _Errors()
+    errors = ErrorCollector()
     errors.unknown(raw, ("query", "language"))
     query = raw.get("query")
     if "query" not in raw:
@@ -71,7 +74,7 @@ def validate_place_search(
     return query, SearchLanguage(language)
 
 
-def _coordinate(raw: Mapping[str, object], name: str, errors: _Errors) -> Coordinate | None:
+def _coordinate(raw: Mapping[str, object], name: str, errors: ErrorCollector) -> Coordinate | None:
     if name not in raw:
         errors.add(Code.REQUIRED, name)
         return None
@@ -99,7 +102,7 @@ def _coordinate(raw: Mapping[str, object], name: str, errors: _Errors) -> Coordi
 def validate_route_request(
     raw: Mapping[str, object],
 ) -> tuple[Coordinate, Coordinate] | ValidationFailure:
-    errors = _Errors()
+    errors = ErrorCollector()
     errors.unknown(raw, ("origin", "destination"))
     origin = _coordinate(raw, "origin", errors)
     destination = _coordinate(raw, "destination", errors)
@@ -109,7 +112,7 @@ def validate_route_request(
 
 
 def _query_values(
-    items: Sequence[tuple[str, str]], allowed: Sequence[str], errors: _Errors
+    items: Sequence[tuple[str, str]], allowed: Sequence[str], errors: ErrorCollector
 ) -> dict[str, str]:
     values: dict[str, str] = {}
     for name, value in items:
@@ -125,7 +128,7 @@ def validate_vehicle_query(
     items: Sequence[tuple[str, str]],
 ) -> tuple[str, ...] | ValidationFailure:
     """The given path ``(market[, make[, model]])``. A missing parent is ``required``."""
-    errors = _Errors()
+    errors = ErrorCollector()
     values = _query_values(items, [name for name, _ in VEHICLE_PARAMETERS], errors)
     path: list[str] = []
     missing: list[str] = []
@@ -142,10 +145,31 @@ def validate_vehicle_query(
     return errors.failure() if errors else tuple(path)
 
 
+def validate_vehicle_search(
+    items: Sequence[tuple[str, str]],
+) -> tuple[str, str] | ValidationFailure:
+    """``(market, q)``. An unknown market is not an error: it has no matches."""
+    errors = ErrorCollector()
+    values = _query_values(items, ("market", "q"), errors)
+    market = values.get("market")
+    query = values.get("q")
+    if market is None:
+        errors.add(Code.REQUIRED, "market")
+    elif len(market) > MARKET_MAX_LENGTH:
+        errors.add(Code.VALUE_OUT_OF_RANGE, "market")
+    if query is None:
+        errors.add(Code.REQUIRED, "q")
+    elif not SEARCH_MIN_LENGTH <= len(query) <= SEARCH_MAX_LENGTH:
+        errors.add(Code.VALUE_OUT_OF_RANGE, "q")
+    if errors or market is None or query is None:
+        return errors.failure()
+    return market, query
+
+
 def validate_price_query(
     items: Sequence[tuple[str, str]],
 ) -> tuple[str, EnergyType] | ValidationFailure:
-    errors = _Errors()
+    errors = ErrorCollector()
     values = _query_values(items, ("country", "energy_type"), errors)
     country = values.get("country")
     energy = values.get("energy_type")

@@ -85,8 +85,19 @@ components:
         generated_at: { type: string, format: date-time }
         reason:
           type: string
-          enum: [unsupported_powertrain, needs_official_rating, model_not_available]
-          description: Present only when unavailable. All properties below only when predicted.
+          enum: [unsupported_powertrain, needs_official_rating, model_not_available, outside_model_range]
+          description: Present only when unavailable. The properties from model onwards appear only when predicted.
+        supported_range:
+          type: object
+          additionalProperties: false
+          description: |
+            With reason outside_model_range: the trips the model was tested on. A trip outside
+            them gets no figure. The reason is also used when the result itself would be unusable.
+          required: [distance_max_km, speed_min_kmh, speed_max_kmh]
+          properties:
+            distance_max_km: { type: string }
+            speed_min_kmh: { type: string }
+            speed_max_kmh: { type: string }
         model: { $ref: '#/components/schemas/Model' }
         consumption: { $ref: '#/components/schemas/Quantity', description: l_per_100km, 2 decimals }
         energy: { $ref: '#/components/schemas/Quantity', description: unit l, 2 decimals }
@@ -105,14 +116,13 @@ components:
         factors:
           type: array
           description: |
-            Only effects actually applied, in order. Effects multiply (speed, temperature) or add
-            (climb), so percentages need not sum.
+            Only effects actually applied, in order. Effects multiply, so percentages need not sum.
           items:
             type: object
             additionalProperties: false
             required: [code, effect_percent]
             properties:
-              code: { type: string, enum: [route_speed, temperature, elevation] }
+              code: { type: string, enum: [route_speed, temperature] }
               effect_percent: { type: string, description: 'Signed, 1 decimal, e.g. -8.4 or 3.0' }
         inputs:
           type: array
@@ -131,8 +141,7 @@ components:
           items:
             type: string
             enum: [experimental_model, single_region_training_data, no_live_traffic,
-                   speed_outside_training_range, distance_outside_training_range,
-                   temperature_outside_training_range, elevation_physics_unvalidated,
+                   temperature_outside_training_range,
                    temperature_not_provided, vehicle_specific_bias_not_covered]
     Quantity:
       type: object
@@ -157,9 +166,11 @@ components:
           type: object
           additionalProperties: false
           description: Held-out vehicles, vehicle level removed. Mean absolute percentage error.
-          required: [rating_only_mape_percent, model_mape_percent, held_out_trips, held_out_vehicles]
+          required: [route_blind_mape_percent, model_mape_percent, held_out_trips, held_out_vehicles]
           properties:
-            rating_only_mape_percent: { type: string }
+            route_blind_mape_percent:
+              type: string
+              description: Error of ignoring the route (each car's own usual figure). No rating is tested.
             model_mape_percent: { type: string }
             held_out_trips: { type: integer }
             held_out_vehicles: { type: integer }

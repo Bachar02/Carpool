@@ -448,7 +448,9 @@ def test_no_place_text_or_coordinate_in_any_log_record(caplog: pytest.LogCapture
             post(client, SEARCH, {"query": "SECRETPLACE"})
         post(client, ROUTES)
         assert post(client, SEARCH, {"query": "SECRETPLACE"}).status_code == 500
-        post(client, SEARCH, {"query": "abc", "SECRETPLACE": "SECRETPLACE"})
+        post(
+            client, SEARCH, {"query": "abc", "SECRETPLACE": "SECRETPLACE"}
+        )  # pragma: allowlist secret
         post(client, ROUTES, {"origin": {"SECRETPLACE": "36.8065"}})
     finally:
         for name in names:

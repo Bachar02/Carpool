@@ -1,6 +1,6 @@
 # ADR-0011 — Consumption prediction component
 
-**Status:** Accepted for the local preview (product-owner instruction of 2026-12-04). Experimental.
+**Status:** Accepted for the local preview (product-owner instruction of 2026-12-04). Experimental. **Read the amendment: it supersedes parts of the decision.**
 
 ## Decision
 1. A prediction component, separate from evaluation: `POST /v1/predictions`
@@ -18,14 +18,33 @@
    `backend/data/models/route-model-v1.json`, produced by the reproducible pipeline in `ml/`
    (whose dependencies are separate from the backend's).
 5. Promotion rules, fixed before training:
-   - The speed curve ships only if, on held-out vehicles, it lowers MAPE against the rating-only
-     (route-blind) baseline for that powertrain.
+   - The speed curve ships only if, on held-out vehicles, it lowers MAPE against the route-blind
+     baseline for that powertrain.
    - An ML model replaces it only if it lowers held-out MAE by at least 10 % for each powertrain,
      no speed or distance stratum gets worse by more than 5 %, and it uses only features the
      product has before a trip.
 6. The client may feed the predicted figure into `/v1/evaluations` with basis `estimate`
    (existing −20/+20 band). The rating-based result is shown beside it. Which one is the headline
    is a pricing-semantics decision for the product owner.
+
+## Amendment (2026-12-05, after evaluation)
+- **Hybrid is withheld.** It passes rule 1 overall (MAPE 20.53 → 19.13 %) but is worse than ignoring
+  the route above 60 km/h and above 15 km. It answers `unsupported_powertrain`. Restoring it is a
+  product-owner choice (`WITHHELD` in `ml/src/vedml/evaluate.py`).
+- **No prediction outside the tested trips** (independent review, PR-01). Longer than
+  `distance_max_km` (20.1 km), or average speed outside 13.1 to 87.9 km/h: `unavailable`,
+  `outside_model_range`. Training data has 5 trips over 30 km, and official high-speed test phases
+  do not support the saving the curve gave for motorway trips. This replaces clamping. Most intercity
+  trips get no figure. Relaxing it needs motorway data or a product-owner decision.
+- **No above/below verdict from a predicted figure.** The advertised price is compared with the
+  rating-based result only; the prediction shows a cost and contribution.
+- **The elevation term is removed** (the "Elevation term" section and the elevation bullet of
+  decision 2 are superseded). On a real route with 781 m up and 778 m down it added 12 % from summed
+  300 m samples and unvalidated constants. Climb and descent are route facts only.
+- **The baseline is route-blind, not "rating only":** each held-out car's own usual consumption.
+  No official rating was tested. The field is `route_blind_mape_percent`.
+- **Temperature is not used:** it did not lower held-out error; the UI no longer asks for it.
+- No ML model met rule 2 (best MAE gain 3.6 %). Figures: `docs/ml/evaluation-report.md`.
 
 ## Not done
 Live traffic, weather lookup, live GPS tracking, OBD-II, electric and plug-in hybrid prediction.
@@ -45,7 +64,7 @@ All numbers are strings matching `^-?[0-9]+(\.[0-9]+)?$`, except counts (integer
      "temperature": [{"celsius": "-10", "factor": "1.10"}],
      "interval_coverage_percent": 80,
      "intervals": [{"min_distance_km": "0", "low_ratio": "0.8", "high_ratio": "1.25"}],
-     "evaluation": {"rating_only_mape_percent": "0", "model_mape_percent": "0",
+     "evaluation": {"route_blind_mape_percent": "0", "model_mape_percent": "0",
                     "held_out_trips": 0, "held_out_vehicles": 0}
    }
  }
@@ -55,16 +74,9 @@ All numbers are strings matching `^-?[0-9]+(\.[0-9]+)?$`, except counts (integer
   `temperature_outside_training_range` is reported.
 - `intervals` are sorted by `min_distance_km` (first is `"0"`); use the last row not above the
   trip distance. Range = prediction × ratio.
-- A speed outside `[speed_min_kmh, speed_max_kmh]` is clamped and reported.
+- A speed outside `[speed_min_kmh, speed_max_kmh]` gives no prediction (amendment).
 - A powertrain that fails the promotion rule is left out of `powertrains`.
 - A missing or invalid file: `model_not_available`, and the rest of the app works.
-
-## Elevation term (backend constants, documented assumptions)
-Mass 1500 kg plus 75 kg per occupant (default 1 occupant); g = 9.81; fuel energy 32 MJ/L;
-tank-to-wheel efficiency on climbs 0.30 (petrol, hybrid); share r of descent energy credited
-0.3 (petrol) or 0.5 (hybrid). Extra litres =
-`m·g·(ascent − r·descent) / (0.30 · 32e6)`. The total is never below 70 % of the pre-elevation
-value. These are engineering assumptions, not validated.
 
 ## Lookup contract additions
 - `Route.speed_profile` (optional): `[{speed_band, distance_km, share_percent}]`, bands

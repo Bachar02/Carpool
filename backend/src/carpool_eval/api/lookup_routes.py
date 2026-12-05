@@ -13,6 +13,7 @@ from carpool_eval.api.lookup_validation import (
     validate_price_query,
     validate_route_request,
     validate_vehicle_query,
+    validate_vehicle_search,
 )
 from carpool_eval.api.middleware import STATE_KEY
 from carpool_eval.api.routes import (
@@ -43,7 +44,7 @@ _FAILURES: Final = {
 }
 _LOGGABLE_FIELDS: Final = frozenset(
     {"query", "language", "origin", "destination", "lat", "lon"}
-    | {"market", "make", "model", "country", "energy_type"}
+    | {"market", "make", "model", "country", "energy_type", "q"}
 )
 
 
@@ -56,14 +57,16 @@ def _failure(reason: LookupFailureReason) -> Response:
     return problem_response(*_FAILURES[reason])
 
 
-def _invalid(request: Request, failure: ValidationFailure) -> Response:
+def invalid_response(
+    request: Request, failure: ValidationFailure, loggable: frozenset[str] = _LOGGABLE_FIELDS
+) -> Response:
+    """422, logging only pointers made of known field names, and the codes."""
     state = request.scope.get("state", {}).get(STATE_KEY)
     if isinstance(state, dict):
         # Unknown field names are client text (possibly a place): log them as "?".
         state["errors"] = [
             "".join(
-                "/" + (part if part in _LOGGABLE_FIELDS else "?")
-                for part in error.pointer.split("/")[1:]
+                "/" + (part if part in loggable else "?") for part in error.pointer.split("/")[1:]
             )
             + f":{error.code.value}"
             for error in failure.errors
@@ -76,7 +79,7 @@ def _invalid(request: Request, failure: ValidationFailure) -> Response:
     )
 
 
-async def _body(request: Request) -> dict[str, Any] | Response:
+async def json_body(request: Request) -> dict[str, Any] | Response:
     if not is_json_content_type(request.headers.get("content-type")):
         return problem_response(
             415, "unsupported_media_type", "Content-Type must be application/json."
@@ -89,12 +92,12 @@ async def _body(request: Request) -> dict[str, Any] | Response:
 
 @router.post("/v1/places/search")
 async def search_places(request: Request) -> Response:
-    raw = await _body(request)
+    raw = await json_body(request)
     if isinstance(raw, Response):
         return raw
     parsed = validate_place_search(raw)
     if isinstance(parsed, ValidationFailure):
-        return _invalid(request, parsed)
+        return invalid_response(request, parsed)
     provider = _service(request).places
     if provider is None:
         return _failure(LookupFailureReason.UNAVAILABLE)
@@ -106,12 +109,12 @@ async def search_places(request: Request) -> Response:
 
 @router.post("/v1/routes")
 async def find_routes(request: Request) -> Response:
-    raw = await _body(request)
+    raw = await json_body(request)
     if isinstance(raw, Response):
         return raw
     parsed = validate_route_request(raw)
     if isinstance(parsed, ValidationFailure):
-        return _invalid(request, parsed)
+        return invalid_response(request, parsed)
     provider = _service(request).routes
     if provider is None:
         return _failure(LookupFailureReason.UNAVAILABLE)
@@ -125,7 +128,7 @@ async def find_routes(request: Request) -> Response:
 async def browse_vehicles(request: Request) -> Response:
     path = validate_vehicle_query(request.query_params.multi_items())
     if isinstance(path, ValidationFailure):
-        return _invalid(request, path)
+        return invalid_response(request, path)
     catalog = _service(request).vehicles
     if not path:
         return JSONResponse(bodies.markets_body(catalog.markets()))
@@ -136,9 +139,17 @@ async def browse_vehicles(request: Request) -> Response:
     return JSONResponse(bodies.variants_body(catalog.variants(path[0], path[1], path[2])))
 
 
+@router.get("/v1/vehicles/search")
+async def search_vehicles(request: Request) -> Response:
+    parsed = validate_vehicle_search(request.query_params.multi_items())
+    if isinstance(parsed, ValidationFailure):
+        return invalid_response(request, parsed)
+    return JSONResponse(bodies.matches_body(_service(request).vehicles.search(*parsed)))
+
+
 @router.get("/v1/energy-prices")
 async def get_energy_prices(request: Request) -> Response:
     parsed = validate_price_query(request.query_params.multi_items())
     if isinstance(parsed, ValidationFailure):
-        return _invalid(request, parsed)
+        return invalid_response(request, parsed)
     return JSONResponse(bodies.prices_body(_service(request).prices.prices(*parsed)))
