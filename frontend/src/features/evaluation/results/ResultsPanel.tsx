@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { FormattedMessage } from 'react-intl';
 import type { ApiOrigin, EvaluationResult } from '../../../api/types';
 import { CalculationDetails } from './CalculationDetails';
@@ -22,9 +22,18 @@ export interface ResultsViewProps {
   headingRef: Ref<HTMLHeadingElement>;
   /** What the user selected when this result was requested (route, vehicle, price source). */
   context?: TripContext | undefined;
+  /** The experimental route-adjusted panel, shown after the rating-based comparison. */
+  routeAdjusted?: ReactNode;
 }
 
-export function ResultsView({ result, origin, outdated, headingRef, context }: ResultsViewProps) {
+export function ResultsView({
+  result,
+  origin,
+  outdated,
+  headingRef,
+  context,
+  routeAdjusted,
+}: ResultsViewProps) {
   return (
     <div className={`results${outdated ? ' results--outdated' : ''}`}>
       <h2 className="results__heading" ref={headingRef} tabIndex={-1}>
@@ -44,6 +53,7 @@ export function ResultsView({ result, origin, outdated, headingRef, context }: R
         <Headline result={result} />
         <Warnings result={result} />
         <ComparisonCard result={result} powertrain={context?.powertrain} />
+        {routeAdjusted}
         <KeyFigures result={result} />
         {context === undefined ? null : <JourneySection context={context} />}
         <ConfidenceSection result={result} />

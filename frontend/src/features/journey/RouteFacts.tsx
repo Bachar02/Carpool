@@ -16,6 +16,13 @@ const ROAD_MESSAGES = {
   other: 'road.other',
 } as const;
 
+const SPEED_MESSAGES = {
+  under_30: 'speed.under_30',
+  '30_to_60': 'speed.30_to_60',
+  '60_to_90': 'speed.60_to_90',
+  over_90: 'speed.over_90',
+} as const;
+
 /** Distance, modelled duration and any elevation / toll / ferry facts the provider gave. */
 export function RouteFacts({ route }: { route: Route }) {
   const { locale } = useIntl();
@@ -59,12 +66,14 @@ export function RouteFacts({ route }: { route: Route }) {
   );
 }
 
-/** Stacked road-type bar (SVG attributes, no inline styles) with a text legend. */
-export function RoadBar({ route }: { route: Route }) {
+/** Stacked share bar (SVG attributes, no inline styles) with a text legend. */
+function ShareBar({
+  items,
+}: {
+  items: readonly { key: string; tone: string; message: string; share: string }[];
+}) {
   const { locale } = useIntl();
-  const slices = route.road_breakdown;
-  if (slices === undefined || slices.length === 0) return null;
-  const segments = barSegments(slices.map((slice) => slice.share_percent));
+  const segments = barSegments(items.map((item) => item.share));
   return (
     <span className="road">
       <svg
@@ -74,10 +83,10 @@ export function RoadBar({ route }: { route: Route }) {
         aria-hidden="true"
         focusable="false"
       >
-        {slices.map((slice, index) => (
+        {items.map((item, index) => (
           <rect
-            key={slice.category}
-            className={`road__seg road__seg--${slice.category}`}
+            key={item.key}
+            className={item.tone}
             x={segments[index]?.x}
             width={segments[index]?.width}
             height="4"
@@ -85,16 +94,53 @@ export function RoadBar({ route }: { route: Route }) {
         ))}
       </svg>
       <span className="road__legend">
-        {slices.map((slice) => (
-          <span key={slice.category} className="road__key">
+        {items.map((item) => (
+          <span key={item.key} className="road__key">
             <svg className="road__dot" viewBox="0 0 8 8" aria-hidden="true" focusable="false">
-              <circle cx="4" cy="4" r="4" className={`road__seg--${slice.category}`} />
+              <circle cx="4" cy="4" r="4" className={item.tone} />
             </svg>
-            <FormattedMessage id={ROAD_MESSAGES[slice.category]} />{' '}
-            <Value>{formatApproxPercent(slice.share_percent, locale)}</Value>
+            <FormattedMessage id={item.message} />{' '}
+            <Value>{formatApproxPercent(item.share, locale)}</Value>
           </span>
         ))}
       </span>
+    </span>
+  );
+}
+
+/** Road-type mix of the route. */
+export function RoadBar({ route }: { route: Route }) {
+  const slices = route.road_breakdown;
+  if (slices === undefined || slices.length === 0) return null;
+  return (
+    <ShareBar
+      items={slices.map((slice) => ({
+        key: slice.category,
+        tone: `road__seg--${slice.category}`,
+        message: ROAD_MESSAGES[slice.category],
+        share: slice.share_percent,
+      }))}
+    />
+  );
+}
+
+/** Modelled speed bands (the router's road speeds, not traffic). */
+export function SpeedBar({ route }: { route: Route }) {
+  const bands = route.speed_profile;
+  if (bands === undefined || bands.length === 0) return null;
+  return (
+    <span className="speed">
+      <span className="speed__title">
+        <FormattedMessage id="speed.title" />
+      </span>
+      <ShareBar
+        items={bands.map((band) => ({
+          key: band.speed_band,
+          tone: `speed__seg--${band.speed_band}`,
+          message: SPEED_MESSAGES[band.speed_band],
+          share: band.share_percent,
+        }))}
+      />
     </span>
   );
 }

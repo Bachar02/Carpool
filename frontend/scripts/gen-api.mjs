@@ -1,4 +1,4 @@
-// Generates src/api/generated/{schema,lookups}.ts from ../contracts/*.yaml with openapi-typescript.
+// Generates src/api/generated/{schema,lookups,predictions}.ts from ../contracts/*.yaml with openapi-typescript.
 //
 //   npm run gen:api               write the file
 //   npm run gen:api -- --check    (alias: npm run gen:api:check) exit 1 if the committed file
@@ -14,6 +14,7 @@ const checkOnly = process.argv.slice(2).includes('--check');
 const TARGETS = [
   { contract: 'openapi.yaml', output: 'schema.ts' },
   { contract: 'lookups.openapi.yaml', output: 'lookups.ts' },
+  { contract: 'predictions.openapi.yaml', output: 'predictions.ts' },
 ];
 
 /** @param {string} contract */

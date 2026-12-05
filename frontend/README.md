@@ -159,7 +159,14 @@ choose one, otherwise the mock reports the ambiguity as a `mock_error`.
   prominently and says it may be outdated; the evaluation judges staleness.
 - **Plug-in hybrids:** no position label when the selected vehicle is a plug-in hybrid, in
   addition to the warning-based rule below.
-- **Road mix, elevation, tolls, ferries** are displayed only; they do not change the estimate.
+- **Road mix, speed bands, tolls, ferries** are display only. Distance, duration, ascent and
+  descent are sent to the prediction; none of them changes the rating-based estimate.
+- **Vehicle search** fills make and model only; the version is always chosen by the user.
+- **Route-adjusted estimate** (`features/prediction/`, ADR-0011): only with a route (not manual
+  distance mode) and an untouched official rating from market `us` or `fr`. Outside the trips the
+  model was tested on, the panel says so and gives no figure. A prediction is followed by a second
+  evaluation (basis `estimate`) for the cost only: no above/below verdict is drawn from it, and the
+  rating result is never replaced. A new submission discards the pending one.
 - **`src/format/approx.ts`** is the one place with route arithmetic (hours and minutes, rounded
   distances, bar positions). It is presentation only and never feeds a request. Review changes.
 - **Mock mode** has no lookup data: every lookup reports "unavailable", so only the manual path

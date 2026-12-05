@@ -6,6 +6,7 @@ import { CONSUMPTION_UNIT_MESSAGES, lookup } from '../evaluation/presentation/me
 import { useFormat } from '../evaluation/presentation/useFormat';
 import { LookupError, LookupLoading } from '../lookup/LookupStatus';
 import { useLookup, type LookupState } from '../lookup/useLookup';
+import { VehicleSearch } from './VehicleSearch';
 
 export interface VehicleSelection {
   mode: 'lookup' | 'manual';
@@ -174,6 +175,16 @@ export function VehiclePicker({
               model: '',
               dataset: marketList.find((entry) => entry.id === value) ?? null,
             });
+          }}
+        />
+        <VehicleSearch
+          key={market}
+          api={api}
+          market={market}
+          picked={{ make, model }}
+          onPick={(match) => {
+            // Make and model only: the version is always the user's explicit choice.
+            select({ make: match.make, model: match.model });
           }}
         />
         <PickerSelect

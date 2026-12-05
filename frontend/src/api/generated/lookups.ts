@@ -58,6 +58,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vehicles/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["searchVehicles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/energy-prices": {
         parameters: {
             query?: never;
@@ -109,6 +125,13 @@ export interface components {
             road_breakdown?: {
                 /** @enum {string} */
                 category: "motorway" | "major" | "local" | "other";
+                distance_km: string;
+                share_percent: string;
+            }[];
+            /** @description Omitted when unavailable. Modelled edge speeds, not traffic. Display only. */
+            speed_profile?: {
+                /** @enum {string} */
+                speed_band: "under_30" | "30_to_60" | "60_to_90" | "over_90";
                 distance_km: string;
                 share_percent: string;
             }[];
@@ -302,6 +325,35 @@ export interface operations {
                         makes?: string[];
                         models?: string[];
                         variants?: components["schemas"]["Variant"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    searchVehicles: {
+        parameters: {
+            query: {
+                market: string;
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 20 make/model matches. Empty when nothing matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        matches: {
+                            make: string;
+                            model: string;
+                        }[];
                     };
                 };
             };

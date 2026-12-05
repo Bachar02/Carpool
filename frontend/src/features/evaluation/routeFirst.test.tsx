@@ -118,7 +118,7 @@ describe('route-first journey', () => {
     const journey = screen.getByRole('region', { name: 'Route and vehicle' });
     expect(journey).toHaveTextContent('Alphaville to Betaville');
     expect(journey).toHaveTextContent('Motorway 84%');
-    expect(journey).toHaveTextContent('does not change the estimate');
+    expect(journey).toHaveTextContent('does not change the rating-based estimate');
     expect(setItem).not.toHaveBeenCalled();
   });
 
