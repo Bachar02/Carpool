@@ -85,3 +85,22 @@ All numbers are strings matching `^-?[0-9]+(\.[0-9]+)?$`, except counts (integer
 - `GET /v1/vehicles/search?market=<id>&q=<2..60 chars>` → `{"matches": [{"make","model"}]}`, at
   most 20, every whitespace-separated token must occur (case- and accent-insensitive) in
   "make model". Make-prefix matches first, then alphabetical.
+
+## Amendment 2 (2026-12-09): product decisions, delegated to the technical lead
+
+On 2026-12-09 the product owner delegated these pricing-semantics decisions to the technical lead
+("decide as you recommend"). They close the open items of the first amendment and of the review
+([prediction-review.md](../reviews/prediction-review.md), Resolution table).
+
+| Decision | Reason |
+|---|---|
+| **Keep the range gate.** No figure for trips longer than `distance_max_km` or with an average speed outside `[speed_min_kmh, speed_max_kmh]`. | The training data has 5 petrol trips over 30 km and none at 80 km/h or more over 50 km. Official test phases contradict the saving the curve gave for fast trips (review PR-01). No figure is better than an unsupported one. Relaxing it needs motorway fuel data. |
+| **The headline stays rating-based.** | The rating-based estimate has a documented method, band and disclosure (calculation spec §5.3). The predicted figure has no measured error against official ratings. |
+| **No above/below verdict from the predicted figure.** The advertised price is compared with the rating-based result only. | A verdict from an unvalidated figure could call a fairly priced offer "above" (review PR-01 table); CLAUDE.md §6 and §25 forbid unsupported accusations. |
+| **The predicted figure keeps the official-rating band (-10/+20 %)** until validation data exists. It is sent to `/v1/evaluations` with basis `official_rating`, never `estimate`. | It is the rating times a route factor, so it inherits the rating's known gap to real use; switching to `estimate` lowered the band and dropped the understatement note (review PR-04). To be revisited with fill-to-fill data ([validation log](../ml/validation-log.md)) or the rating-gap study. |
+| **French ratings use the upper bound of the WLTP range**, labelled "upper value of the published range". | Cautious for drivers: real consumption is usually above the WLTP figure (published EU gap about 20 % for petrol), so the upper bound understates the cost less. The label says which bound is used (review PR-06). |
+| **Hybrid prediction stays withheld.** | On held-out vehicles the hybrid curve is worse than ignoring the route above 60 km/h and above 15 km, the strata closest to carpool trips, and has almost no advantage left if the router is 20 % optimistic (evaluation report §3, §5). |
+
+These are recorded as the lead's decisions under delegation; the product owner may reverse any of
+them. The review's open items PR-13 and PR-14 are handled in the M4a re-review
+([prediction-rereview.md](../reviews/prediction-rereview.md)).
