@@ -135,3 +135,13 @@ New tests in `backend/tests/verification/test_security_m4a.py` (83 cases):
 - Frontend tests were not run. The frontend checks are static reading plus the source scan in the
   test module.
 - The full backend suite was not run (the lead runs it).
+
+## Resolution (technical lead, 2026-12-09)
+
+| ID | Outcome |
+|---|---|
+| SEC-01 | Fixed: Visvalingam-Whyatt with a heap (O(n log n)) and a 10,000-point pre-decimation limit (`adapters/geometry.py`). Measured locally on zigzags: 2,001 points 0.003 s, 8,000 points 0.018 s, 60,001 points 0.024 s. The xfail test now passes as a normal test. Still on the event loop; acceptable at this cost. |
+| SEC-02 | Fixed: pointer segments that are not contract property names are logged as `?` (`api/routes.py`); a test keeps the list equal to `openapi.yaml`. |
+| SEC-03, SEC-05 | Open, deployment blockers: decide with the M5 hosting choice (rate limiting per client; CSP and security headers for the web app). |
+| SEC-04, SEC-06, SEC-07 | Open, low: scheduled with the M5 hardening work. |
+| SEC-08, SEC-09 | Accepted (information). |
