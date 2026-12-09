@@ -183,10 +183,7 @@ def test_query_strings_are_never_logged(path: str, query: str) -> None:
     assert PLACE not in logged
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SEC-02: /v1/evaluations logs unknown field names verbatim (api/routes.py:_record_errors)",
-)
+# SEC-02, fixed by the technical lead on 2026-12-09.
 def test_evaluation_unknown_field_names_are_not_logged_verbatim() -> None:
     body = base_request()
     body[PLACE] = "x"

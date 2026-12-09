@@ -104,10 +104,135 @@ def parse_json_object(body: bytes) -> dict[str, Any]:
     return value
 
 
+# Every property name in contracts/openapi.yaml (checked by a test). Any other pointer segment
+# is client text, possibly a place, and is logged as "?" (review SEC-02); array indices are kept.
+_CONTRACT_FIELD_NAMES: Final = frozenset(
+    {
+        "additional_expenses",
+        "additional_expenses_total",
+        "advertised_currency",
+        "advertised_price",
+        "age_days",
+        "amount",
+        "assumptions",
+        "base_confidence",
+        "basis",
+        "bounds",
+        "calculation",
+        "canonical_amount",
+        "canonical_per_unit",
+        "canonical_unit",
+        "canonical_value",
+        "code",
+        "comparison",
+        "confidence",
+        "consumption",
+        "consumption_bases",
+        "consumption_basis",
+        "consumption_canonical",
+        "consumption_unit",
+        "consumption_units",
+        "contract_version",
+        "contribution",
+        "contribution_by_occupant_count",
+        "cost_sharing_divisor",
+        "cost_sharing_method",
+        "currencies",
+        "currency",
+        "defaults",
+        "detail",
+        "difference_from_point",
+        "distance",
+        "distance_km",
+        "divisor",
+        "energy_cost",
+        "energy_price",
+        "energy_price_canonical",
+        "energy_quantity",
+        "energy_quantity_in_price_unit",
+        "energy_type",
+        "energy_types",
+        "energy_unit",
+        "errors",
+        "estimate",
+        "estimate_currency",
+        "evaluated_at",
+        "factors",
+        "formula_id",
+        "hard_max",
+        "hard_min",
+        "high",
+        "input_amount",
+        "input_per_unit",
+        "input_unit",
+        "input_value",
+        "inputs_used",
+        "item_count",
+        "kind",
+        "level",
+        "limitations",
+        "low",
+        "lower_pct",
+        "max_additional_expenses",
+        "max_advertised_price",
+        "max_distance_km",
+        "max_energy_price",
+        "max_expense_amount",
+        "method",
+        "methodology_version",
+        "minor_units",
+        "observed_on",
+        "occupancy",
+        "occupant_count",
+        "occupant_count_max",
+        "occupant_count_min",
+        "params",
+        "per_unit",
+        "point",
+        "pointer",
+        "position",
+        "price_units",
+        "provider_id",
+        "range_basis",
+        "reason",
+        "retrieved_at",
+        "source",
+        "stale_price_threshold_days",
+        "status",
+        "step",
+        "steps",
+        "suggested_contribution",
+        "suggested_contribution_per_passenger",
+        "title",
+        "total",
+        "trip",
+        "trip_expenses",
+        "type",
+        "typical_max",
+        "typical_min",
+        "unit",
+        "unit_price",
+        "upper_pct",
+        "value",
+        "vehicle",
+        "warnings",
+    }
+)
+
+
+def _loggable_pointer(pointer: str) -> str:
+    return "".join(
+        "/" + (part if part in _CONTRACT_FIELD_NAMES or part.isdigit() else "?")
+        for part in pointer.split("/")[1:]
+    )
+
+
 def _record_errors(request: Request, failure: ValidationFailure) -> None:
     state = request.scope.get("state", {}).get(STATE_KEY)
     if isinstance(state, dict):
-        state["errors"] = [f"{pointer}:{code}" for pointer, code in error_codes(failure)]
+        state["errors"] = [
+            f"{_loggable_pointer(pointer)}:{code}" for pointer, code in error_codes(failure)
+        ]
 
 
 @router.post("/v1/evaluations")
