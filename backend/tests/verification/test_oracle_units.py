@@ -27,19 +27,65 @@ BLACK_BOX_MODULES = frozenset(
         "test_lookups_route_first_review.py",
         # Prediction review: black box over HTTP, figures recomputed from the artifact.
         "test_prediction_review.py",
+        # M4a re-review of the prediction fixes: black box over HTTP.
+        "test_prediction_rereview.py",
+        # M4a security and privacy review: black box over HTTP.
+        "test_security_m4a.py",
     }
 )
 SEAM_MODULES = frozenset({"carpool_eval.main", "carpool_eval.config"})
 
 
+TESTS_ROOT = VERIFICATION_DIR.parent
+
+
 def _imported_modules(path: Path) -> list[str]:
+    """Absolute names of the modules a file imports; ``from a import b`` gives ``a`` and
+    ``a.b`` (``b`` may be a submodule). Relative imports are resolved against the file."""
+    package = ".".join(("tests", *path.relative_to(TESTS_ROOT).parent.parts))
     modules: list[str] = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             modules += [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
-            modules.append(node.module or "")
+            base = node.module or ""
+            if node.level:
+                parent = package.split(".")[: len(package.split(".")) - node.level + 1]
+                base = ".".join([*parent, *([base] if base else [])])
+            modules.append(base)
+            modules += [f"{base}.{alias.name}" for alias in node.names]
     return modules
+
+
+def _test_module_file(module: str) -> Path | None:
+    """The file of a ``tests.*`` module, or ``None`` (not a test module, or a name inside one)."""
+    parts = module.split(".")
+    if parts[0] != "tests":
+        return None
+    base = TESTS_ROOT.joinpath(*parts[1:])
+    for candidate in (base.with_suffix(".py"), base / "__init__.py"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _application_imports(path: Path) -> list[str]:
+    """``carpool_eval`` modules imported by a file directly or through any ``tests.*`` helper it
+    imports, however indirectly (review PR-14)."""
+    seen: set[Path] = set()
+    pending = [path]
+    found: list[str] = []
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        for module in _imported_modules(current):
+            if module.split(".")[0] == "carpool_eval":
+                found.append(module)
+            elif (helper := _test_module_file(module)) is not None:
+                pending.append(helper)
+    return found
 
 
 @pytest.mark.parametrize(
@@ -48,11 +94,27 @@ def _imported_modules(path: Path) -> list[str]:
     ids=lambda path: path.name,
 )
 def test_verification_code_never_imports_the_application(path: Path) -> None:
-    application = [m for m in _imported_modules(path) if m.split(".")[0] == "carpool_eval"]
+    application = _application_imports(path)
     if path.name in BLACK_BOX_MODULES:
-        assert set(application) <= SEAM_MODULES, (path.name, application)
+        # `from carpool_eval.main import create_app` also yields `carpool_eval.main.create_app`.
+        modules = {m for m in application if m not in SEAM_MODULES and not _is_seam_name(m)}
+        assert modules == set(), (path.name, sorted(modules))
     else:
         assert application == [], (path.name, application)
+
+
+def _is_seam_name(module: str) -> bool:
+    return module.rpartition(".")[0] in SEAM_MODULES
+
+
+def test_independence_check_follows_indirect_imports() -> None:
+    # The route-first review module reaches the application through tests.api.lookup_support.
+    reached = _application_imports(VERIFICATION_DIR / "test_lookups_route_first_review.py")
+    assert "carpool_eval.main" in reached
+    assert all(m.split(".")[0] == "carpool_eval" for m in reached)
+    assert _test_module_file("tests.api.lookup_support") == TESTS_ROOT / "api" / "lookup_support.py"
+    assert _test_module_file("tests.api.lookup_support.make_client") is None
+    assert _test_module_file("carpool_eval.main") is None
 
 
 def test_oracle_has_no_binary_floating_point() -> None:

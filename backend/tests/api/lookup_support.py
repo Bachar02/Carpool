@@ -17,9 +17,8 @@ import httpx2
 import yaml
 from fastapi.testclient import TestClient
 
-from carpool_eval.adapters.http import Timing
 from carpool_eval.config import load_settings
-from carpool_eval.main import create_app, fixed_clock
+from carpool_eval.main import Timing, create_app, fixed_clock
 from tests.contract.conformance import FORMAT_CHECKER, ContractValidator
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
