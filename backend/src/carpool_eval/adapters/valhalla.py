@@ -1,7 +1,8 @@
 """Routes from Valhalla (``/route``, ``/trace_attributes``) on a 1 request/s budget (ADR-0010).
 
 Call order: the main route, then one "avoid motorways and tolls" preference request, then
-``/trace_attributes`` for the default and the avoid route. Only the first call can fail the
+``/trace_attributes`` for every route shown, alternatives included (until 2026-12-09
+alternatives were skipped, so they showed no road mix or speeds). Only the first call can fail the
 lookup. Later calls are optional: on any failure, or once ``ENRICHMENT_BUDGET_SECONDS`` have
 passed, what they would add is omitted. Nothing is estimated or filled in.
 
@@ -257,7 +258,7 @@ class ValhallaRouting:
         routes: list[Route] = []
         for trip in trips:
             route = trip.route
-            if route.variant is not RouteVariant.ALTERNATIVE and in_budget():
+            if in_budget():
                 breakdown, speeds = await self._trace(trip)
                 route = replace(route, road_breakdown=breakdown, speed_profile=speeds)
             routes.append(route)

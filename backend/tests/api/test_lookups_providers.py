@@ -85,6 +85,35 @@ def test_place_search_maps_photon_features() -> None:
     assert "referer" not in request.headers
 
 
+def test_near_is_sent_as_photon_location_bias() -> None:
+    transport = FakeTransport(places_reply(feature(name="Ariana")))
+    body = {"query": "Ariana", "language": "en", "near": {"lat": "36.879", "lon": "10.3277"}}
+    response = post(make_client(transport), SEARCH, body)
+    assert response.status_code == 200
+    (request,) = transport.requests
+    assert dict(request.url.params) == {
+        "q": "Ariana",
+        "limit": "6",
+        "lang": "en",
+        "lat": "36.879",
+        "lon": "10.3277",
+    }
+
+
+def test_administrative_boundaries_rank_after_other_places() -> None:
+    # Photon's English answer for "Ariana" (2026-12-09): the governorate boundary first, its
+    # point about 12 km north of the town.
+    transport = FakeTransport(
+        places_reply(
+            feature(name="Ariana", osm_key="boundary", type="state", country="Tunisia"),
+            feature(name="Ariana", osm_key="place", type="city", state="Gouvernorat Ariana"),
+            feature(name="Ariana", osm_key="place", type="hamlet", state="Emilia-Romagna"),
+        )
+    )
+    places = post(make_client(transport), SEARCH, {"query": "Ariana"}).json()["places"]
+    assert [p["context"] for p in places] == ["Gouvernorat Ariana", "Emilia-Romagna", "Tunisia"]
+
+
 def test_place_search_may_be_empty_and_is_capped_at_six() -> None:
     assert post(make_client(FakeTransport(places_reply())), SEARCH).json()["places"] == []
     many = places_reply(*[feature(name=f"P{n}") for n in range(9)])
@@ -267,6 +296,7 @@ def test_alternatives_are_capped_and_keep_a_place_for_the_avoid_route() -> None:
         route_reply(avoid),
         reply({}, 503),
         reply(b"bad"),
+        httpx2.ReadTimeout("t"),
     )
     response = post(make_client(transport), ROUTES)
     assert_conforms(ROUTES, "post", response)
@@ -276,6 +306,28 @@ def test_alternatives_are_capped_and_keep_a_place_for_the_avoid_route() -> None:
         "avoid_motorways_tolls",
     ]
     assert all("road_breakdown" not in r for r in response.json()["routes"])
+    assert [r.url.path for r in transport.requests][2:] == ["/trace_attributes"] * 3
+
+
+def test_alternatives_get_road_mix_and_speeds_too() -> None:
+    # Bug of 2026-12-05 (Ariana to La Marsa): an alternative route showed no road mix or speeds
+    # because alternatives were never traced.
+    speeds = reply(
+        {
+            "units": "kilometers",
+            "edges": [{"road_class": "primary", "length": 154.675, "speed": 70}],
+        }
+    )
+    transport = FakeTransport(route_reply(trip(), trip(time=7500.0)), NO_AVOID, speeds, speeds)
+    routes = post(make_client(transport), ROUTES).json()["routes"]
+    assert [r["variant"] for r in routes] == ["recommended", "alternative"]
+    for route in routes:
+        assert route["road_breakdown"] == [
+            {"category": "major", "distance_km": "154.675", "share_percent": "100.0"}
+        ]
+        assert route["speed_profile"] == [
+            {"speed_band": "60_to_90", "distance_km": "154.675", "share_percent": "100.0"}
+        ]
 
 
 @pytest.mark.parametrize(
@@ -384,6 +436,16 @@ def _errors(response: Any) -> list[tuple[str, str]]:
         (SEARCH, {"query": "abc", "language": "ar"}, [("/language", "unsupported_value")]),
         (SEARCH, {"query": "abc", "language": None}, [("/language", "invalid_type")]),
         (SEARCH, {"query": "abc", "limit": 3}, [("/limit", "unknown_field")]),
+        (SEARCH, {"query": "abc", "near": "Tunis"}, [("/near", "invalid_type")]),
+        (
+            SEARCH,
+            {"query": "abc", "near": {"lat": "91", "lon": 10, "alt": "1"}},
+            [
+                ("/near/alt", "unknown_field"),
+                ("/near/lat", "value_out_of_range"),
+                ("/near/lon", "invalid_type"),
+            ],
+        ),
         (ROUTES, {}, [("/destination", "required"), ("/origin", "required")]),
         (
             ROUTES,
@@ -452,6 +514,7 @@ def test_no_place_text_or_coordinate_in_any_log_record(caplog: pytest.LogCapture
             client, SEARCH, {"query": "abc", "SECRETPLACE": "SECRETPLACE"}
         )  # pragma: allowlist secret
         post(client, ROUTES, {"origin": {"SECRETPLACE": "36.8065"}})
+        post(client, SEARCH, {"query": "abc", "near": {"lat": "36.8065", "lon": "x10.1815"}})
     finally:
         for name in names:
             logging.getLogger(name).removeHandler(caplog.handler)

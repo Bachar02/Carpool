@@ -81,8 +81,10 @@ class PlaceResults:
 
 class PlaceSearchProvider(Protocol):
     async def search(
-        self, query: str, language: SearchLanguage
-    ) -> PlaceResults | LookupFailure: ...
+        self, query: str, language: SearchLanguage, near: Coordinate | None = None
+    ) -> PlaceResults | LookupFailure:
+        """``near`` biases the ranking towards a point; results elsewhere are still returned."""
+        ...
 
 
 # ---------------------------------------------------------------- routes

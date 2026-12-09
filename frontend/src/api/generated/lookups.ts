@@ -247,6 +247,12 @@ export interface operations {
                      * @enum {string}
                      */
                     language?: "default" | "en" | "fr" | "de";
+                    /**
+                     * @description Optional location bias (since 0.2.0), normally the other end of the journey
+                     *     once it is chosen. Results near it rank higher; results elsewhere are still
+                     *     returned. Never the device's location. Not logged.
+                     */
+                    near?: components["schemas"]["Coordinate"];
                 };
             };
         };

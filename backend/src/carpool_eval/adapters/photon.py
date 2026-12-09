@@ -48,6 +48,14 @@ def _optional_text(properties: dict[str, Any], name: str) -> str | None:
     return as_string(value).strip()[:_MAX_TEXT] or None
 
 
+def _is_area_boundary(feature: object) -> bool:
+    """An administrative boundary (``osm_key`` ``boundary``): its point is a representative point
+    of the whole area, which can lie far from the town of the same name (Photon ranked the Ariana
+    governorate, whose point is about 12 km north of Ariana town, first for "Ariana")."""
+    properties = as_object(as_object(feature).get("properties"))
+    return properties.get("osm_key") == "boundary"
+
+
 def _place(feature: object) -> Place | None:
     item = as_object(feature)
     geometry = as_object(item.get("geometry"))
@@ -84,19 +92,24 @@ class PhotonPlaceSearch:
     def __init__(self, client: ProviderClient) -> None:
         self._client = client
 
-    async def search(self, query: str, language: SearchLanguage) -> PlaceResults | LookupFailure:
-        response = await self._client.request(
-            "GET",
-            "/api/",
-            params={"q": query, "limit": str(MAX_PLACES), "lang": language.value},
-        )
+    async def search(
+        self, query: str, language: SearchLanguage, near: Coordinate | None = None
+    ) -> PlaceResults | LookupFailure:
+        """Places best first. ``near`` becomes Photon's soft location bias (``lat``/``lon``).
+        Administrative boundaries are moved after other places, keeping Photon's order otherwise.
+        """
+        params = {"q": query, "limit": str(MAX_PLACES), "lang": language.value}
+        if near is not None:
+            params |= {"lat": near.lat, "lon": near.lon}
+        response = await self._client.request("GET", "/api/", params=params)
         if isinstance(response, LookupFailure):
             return response
         if response.status != 200:
             return LookupFailure(LookupFailureReason.UNAVAILABLE)
         try:
-            features = as_list(parse_object(response.body).get("features"))
-            places = [_place(feature) for feature in features[:MAX_PLACES]]
+            features = as_list(parse_object(response.body).get("features"))[:MAX_PLACES]
+            ranked = sorted(features, key=_is_area_boundary)  # stable: False first
+            places = [_place(feature) for feature in ranked]
         except MalformedResponseError:
             return LookupFailure(LookupFailureReason.BAD_RESPONSE)
         return PlaceResults(tuple(p for p in places if p is not None), ATTRIBUTION)

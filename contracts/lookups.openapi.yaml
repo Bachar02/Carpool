@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Carpool Price Evaluator - lookup API
-  version: 0.1.0
+  version: 0.2.0
   summary: Place search, routes, vehicles and energy-price references. Separate from evaluation.
   description: |
     Pre-release. Lookups only suggest inputs. The client copies a looked-up value into
@@ -26,6 +26,12 @@ paths:
               properties:
                 query: { type: string, minLength: 3, maxLength: 120 }
                 language: { type: string, enum: [default, en, fr, de], default: default }
+                near:
+                  $ref: '#/components/schemas/Coordinate'
+                  description: |
+                    Optional location bias (since 0.2.0), normally the other end of the journey
+                    once it is chosen. Results near it rank higher; results elsewhere are still
+                    returned. Never the device's location. Not logged.
       responses:
         '200':
           description: Up to 6 places, best first. Empty when nothing matches.
