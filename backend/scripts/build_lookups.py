@@ -42,6 +42,9 @@ TN_URL = (
     "https://www.energiemines.gov.tn/fr/themes/energie/hydrocarbures/"
     "prix-et-marges-des-produits-petroliers/"
 )
+# Effective date of the newest group in the ministry's table at the last review. A table with
+# another newest date stops the build until a person has read it and passes the new date.
+TN_EFFECTIVE = date(2022, 11, 24)
 
 EU_COUNTRIES = {
     "Austria": "AT", "Belgium": "BE", "Bulgaria": "BG", "Croatia": "HR", "Cyprus": "CY",
@@ -408,7 +411,7 @@ def build_eia(path: Path, retrieved_at: str) -> list[Record]:
     return prices
 
 
-def build_tn(path: Path, retrieved_at: str) -> list[Record]:
+def build_tn(path: Path, retrieved_at: str, expected: date = TN_EFFECTIVE) -> list[Record]:
     months = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
               "septembre", "octobre", "novembre", "décembre"]  # fmt: skip
     pattern = re.compile(rf"(\d{{1,2}})(?:er)? ({'|'.join(months)}) (\d{{4}})", re.IGNORECASE)
@@ -418,6 +421,7 @@ def build_tn(path: Path, retrieved_at: str) -> list[Record]:
         "gasoil ordinaire": "diesel",
     }
     current: date | None = None
+    seen: set[date] = set()
     latest: dict[str, tuple[date, str]] = {}
     for row in table_rows(path.read_text(encoding="utf-8")):
         product = next((c.lower() for c in row if c.lower() in products), None)
@@ -427,19 +431,45 @@ def build_tn(path: Path, retrieved_at: str) -> list[Record]:
         for cell in row:
             for day, month, year in pattern.findall(cell):
                 current = date(int(year), months.index(month.lower()) + 1, int(day))
+                seen.add(current)
         if current is not None and re.fullmatch(r"\d{4}", row[-1]):
             latest[product] = (current, row[-1])
     source = ("Ministry of Industry, Mines and Energy of Tunisia", TN_URL, "tn_ministry_energy")
     prices = []
+    if set(latest) != set(products):
+        raise ValueError(f"Tunisian table lacks {sorted(set(products) - set(latest))}")
     for product, energy in products.items():  # recommended grade first
         effective, millimes = latest[product]
-        if effective != date(2022, 11, 24):
-            raise ValueError(f"Tunisian table changed ({product}: {effective}); review by hand")
+        if effective != max(seen):
+            raise ValueError(f"Tunisian table is not in date order ({product}: {effective})")
+        if effective != expected:
+            raise ValueError(
+                f"Tunisian table changed ({product}: {effective}, expected {expected}); "
+                "review it by hand, then pass the new effective date"
+            )
         amount = format(Decimal(millimes).scaleb(-3), "f")
         prices.append(
             price("TN", energy, amount, "TND", "l", effective.isoformat(),
                   "regulated", product, source, retrieved_at)
         )  # fmt: skip
+    return prices
+
+
+def build_prices(
+    wob_xlsx: Path,
+    eia_html: Path,
+    tn_html: Path,
+    retrieved_at: str,
+    stats: Counter[str],
+    tn_effective: date = TN_EFFECTIVE,
+) -> list[Record]:
+    prices = (
+        build_eu(wob_xlsx, retrieved_at, stats)
+        + build_eia(eia_html, retrieved_at)
+        + build_tn(tn_html, retrieved_at, tn_effective)
+    )
+    # Stable sort: the recommended grade stays first within country and energy type.
+    prices.sort(key=lambda p: (p["country"], p["energy_type"]))
     return prices
 
 
@@ -467,6 +497,12 @@ def main() -> None:
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--retrieved-at", required=True, help="RFC 3339 download time, UTC")
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument(
+        "--tn-effective-date",
+        type=date.fromisoformat,
+        default=TN_EFFECTIVE,
+        help=f"newest effective date expected in the Tunisian table (default {TN_EFFECTIVE})",
+    )
     args = parser.parse_args()
 
     retrieved = datetime.fromisoformat(args.retrieved_at)
@@ -482,13 +518,14 @@ def main() -> None:
         "us": sorted(build_epa(args.epa_zip, epa_stats), key=vehicle_order),
         "fr": sorted(build_ademe(args.ademe_csv, ademe_stats), key=vehicle_order),
     }
-    prices = (
-        build_eu(args.wob_xlsx, args.retrieved_at, price_stats)
-        + build_eia(args.eia_html, args.retrieved_at)
-        + build_tn(args.tn_html, args.retrieved_at)
+    prices = build_prices(
+        args.wob_xlsx,
+        args.eia_html,
+        args.tn_html,
+        args.retrieved_at,
+        price_stats,
+        args.tn_effective_date,
     )
-    # Stable sort: the recommended grade stays first within country and energy type.
-    prices.sort(key=lambda p: (p["country"], p["energy_type"]))
 
     markets = [
         {"id": "us", "dataset_name": "US EPA / DOE fueleconomy.gov vehicle data",
