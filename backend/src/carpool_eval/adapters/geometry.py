@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import heapq
+import math
 from typing import Final
 
 from carpool_eval.adapters.http import MalformedResponseError
@@ -10,7 +12,9 @@ type Point = tuple[float, float]  # (longitude, latitude)
 
 _SCALE: Final = 1_000_000  # Valhalla encodes six decimals
 _MAX_SHIFT: Final = 35
-_PRE_DECIMATION_LIMIT: Final = 50_000
+_PRE_DECIMATION_LIMIT: Final = 10_000
+# About 10 m off a 100 m chord, in square degrees: smaller detail is invisible on the map.
+_MIN_AREA: Final = 5e-8
 
 
 def decode_polyline(encoded: str) -> list[Point]:
@@ -38,41 +42,61 @@ def decode_polyline(encoded: str) -> list[Point]:
     return points
 
 
-def _offset_squared(point: Point, start: Point, end: Point) -> float:
-    """Squared planar distance from ``point`` to the segment, in degrees."""
-    dx, dy = end[0] - start[0], end[1] - start[1]
-    length = dx * dx + dy * dy
-    t = 0.0
-    if length:
-        t = max(0.0, min(1.0, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length))
-    ex, ey = point[0] - start[0] - t * dx, point[1] - start[1] - t * dy
-    return ex * ex + ey * ey
+def _triangle_area(first: Point, middle: Point, last: Point) -> float:
+    """Area of the triangle, in square degrees (planar; drawing only)."""
+    return (
+        abs(
+            (middle[0] - first[0]) * (last[1] - first[1])
+            - (last[0] - first[0]) * (middle[1] - first[1])
+        )
+        / 2
+    )
 
 
-def _douglas_peucker(points: list[Point], tolerance: float) -> list[Point]:
-    keep = {0, len(points) - 1}
-    stack = [(0, len(points) - 1)]
-    while stack:
-        first, last = stack.pop()
-        worst, index = tolerance * tolerance, -1
-        for i in range(first + 1, last):
-            offset = _offset_squared(points[i], points[first], points[last])
-            if offset > worst:
-                worst, index = offset, i
-        if index >= 0:
-            keep.add(index)
-            stack += [(first, index), (index, last)]
-    return [points[i] for i in sorted(keep)]
+def _visvalingam(points: list[Point], max_points: int, min_area: float) -> list[Point]:
+    """Visvalingam-Whyatt with a heap: O(n log n) for any input shape (review SEC-01; the
+    earlier repeated Douglas-Peucker was quadratic on zigzags). Removes the point with the
+    smallest effective area while that area is below ``min_area`` or too many points remain.
+    Both ends are always kept."""
+    count = len(points)
+    if count <= 2:
+        return list(points)
+    previous = list(range(-1, count - 1))
+    following = list(range(1, count + 1))
+    removed = [False] * count
+    area = [math.inf] * count
+
+    def triangle(index: int) -> float:
+        return _triangle_area(points[previous[index]], points[index], points[following[index]])
+
+    heap: list[tuple[float, int]] = []
+    for index in range(1, count - 1):
+        area[index] = triangle(index)
+        heap.append((area[index], index))
+    heapq.heapify(heap)
+    remaining = count
+    while heap:
+        smallest, index = heapq.heappop(heap)
+        if removed[index] or smallest != area[index]:
+            continue  # stale entry
+        if smallest >= min_area and remaining <= max_points:
+            break
+        removed[index] = True
+        remaining -= 1
+        before, after = previous[index], following[index]
+        following[before], previous[after] = after, before
+        for neighbour in (before, after):
+            if 0 < neighbour < count - 1:
+                # Never below the removed point's area, so the order stays monotonic.
+                area[neighbour] = max(triangle(neighbour), smallest)
+                heapq.heappush(heap, (area[neighbour], neighbour))
+    return [point for index, point in enumerate(points) if not removed[index]]
 
 
 def simplify(points: list[Point], max_points: int) -> tuple[Point, ...]:
-    """At most ``max_points``, keeping both ends; tolerance starts near 10 m and doubles."""
+    """At most ``max_points``, keeping both ends. Points that barely change the line (a few
+    metres) are dropped even when fewer remain."""
     if len(points) > _PRE_DECIMATION_LIMIT:  # bound the work on extreme inputs
         step = len(points) // _PRE_DECIMATION_LIMIT + 1
         points = [*points[:-1:step], points[-1]]
-    tolerance = 0.0001
-    result = _douglas_peucker(points, tolerance)
-    while len(result) > max_points:
-        tolerance *= 2
-        result = _douglas_peucker(result, tolerance)
-    return tuple(result)
+    return tuple(_visvalingam(points, max(max_points, 2), _MIN_AREA))
