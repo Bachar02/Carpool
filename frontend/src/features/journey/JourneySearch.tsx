@@ -40,6 +40,7 @@ export function JourneySearch({
             onChange({ ...journey, origin });
           }}
           fallback={fallback}
+          near={journey.destination.place?.location}
         />
         <button
           type="button"
@@ -63,6 +64,7 @@ export function JourneySearch({
             onChange({ ...journey, destination });
           }}
           fallback={fallback}
+          near={journey.origin.place?.location}
         />
       </div>
       <p className="search__privacy">

@@ -43,10 +43,12 @@ export type LookupOutcome<T> =
   { kind: 'ok'; data: T } | { kind: 'failed'; reason: LookupFailureReason } | { kind: 'aborted' };
 
 export interface LookupApi {
+  /** `near` (optional) biases the ranking towards a point, normally the journey's other end. */
   searchPlaces(
     query: string,
     language: PlaceLanguage,
     signal: AbortSignal,
+    near?: Coordinate,
   ): Promise<LookupOutcome<PlacesData>>;
   findRoutes(
     origin: Coordinate,
@@ -162,8 +164,8 @@ export function createHttpLookupApi(options: HttpLookupApiOptions = {}): LookupA
   }
 
   return {
-    async searchPlaces(query, language, signal) {
-      const key = JSON.stringify([language, query]);
+    async searchPlaces(query, language, signal, near) {
+      const key = JSON.stringify([language, query, near ?? null]);
       const cached = placeCache.get(key);
       if (cached !== undefined) return { kind: 'ok', data: cached };
       // One request per spacing interval, shared by both fields. Superseded queries drop out.
@@ -175,7 +177,8 @@ export function createHttpLookupApi(options: HttpLookupApiOptions = {}): LookupA
           resolve();
         }, spacingMs);
       });
-      const outcome = await post<PlacesData>('/api/v1/places/search', { query, language }, signal);
+      const body = near === undefined ? { query, language } : { query, language, near };
+      const outcome = await post<PlacesData>('/api/v1/places/search', body, signal);
       if (outcome.kind === 'ok') placeCache.set(key, outcome.data);
       return outcome;
     },

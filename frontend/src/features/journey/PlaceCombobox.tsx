@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
-import type { LookupApi, Place, PlaceLanguage } from '../../api/lookups';
+import type { Coordinate, LookupApi, Place, PlaceLanguage } from '../../api/lookups';
 import { LookupError, LookupLoading } from '../lookup/LookupStatus';
 import { useLookup } from '../lookup/useLookup';
 
@@ -30,6 +30,7 @@ export function PlaceCombobox({
   value,
   onChange,
   fallback,
+  near,
 }: {
   api: LookupApi | null;
   label: string;
@@ -39,6 +40,8 @@ export function PlaceCombobox({
   onChange: (value: PlaceValue) => void;
   /** The manual way forward, offered when the search fails or finds nothing. */
   fallback: ReactNode;
+  /** Location bias: the other end of the journey once chosen (never the device's location). */
+  near?: Coordinate | undefined;
 }) {
   const id = useId();
   const intl = useIntl();
@@ -53,7 +56,7 @@ export function PlaceCombobox({
     (signal) =>
       api === null
         ? Promise.resolve({ kind: 'aborted' } as const)
-        : api.searchPlaces(query, placeLanguage(intl.locale), signal),
+        : api.searchPlaces(query, placeLanguage(intl.locale), signal, near),
     SEARCH_DEBOUNCE_MS,
   );
 
@@ -180,8 +183,10 @@ export function PlaceCombobox({
         ) : null}
         {search.status === 'loading' ? <LookupLoading id="place.searching" /> : null}
         {search.status === 'ok' && !expanded ? (
+          // Announced by the always-mounted status region below (a live region created together
+          // with its text may not be read out).
           <div className="place__empty">
-            <p role="status">
+            <p>
               <FormattedMessage id="place.none" />
             </p>
             {fallback}
@@ -201,7 +206,11 @@ export function PlaceCombobox({
         ) : null}
       </div>
       <p className="visually-hidden" role="status">
-        {expanded ? <FormattedMessage id="place.found" values={{ count: places.length }} /> : null}
+        {expanded ? (
+          <FormattedMessage id="place.found" values={{ count: places.length }} />
+        ) : search.status === 'ok' ? (
+          <FormattedMessage id="place.none" />
+        ) : null}
       </p>
     </div>
   );
