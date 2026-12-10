@@ -34,6 +34,7 @@ the below/within/above range bar mirrored in Arabic, all keyboard scenarios pass
 | ID | Finding | Severity | Outcome |
 |---|---|---|---|
 | REL-01 | A malformed 200 response from `/v1/evaluations` crashes rendering and leaves a blank page: no top-level error boundary and no runtime check of response shapes. The backend is same-origin and authoritative, so this needs a backend defect or a proxy fault to happen. | Low | Open, scheduled for M5 hardening |
+| REL-02 | When the energy price's currency is not in the reference currency list, the advertised-price currency select shows "Currency…" while that currency is submitted. Not reachable with the real backend today (156 currencies, every price currency included); seen only with synthetic test data. | Low | Open, scheduled for M5 hardening |
 
 ## Limitations
 
