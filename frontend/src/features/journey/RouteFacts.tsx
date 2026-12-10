@@ -108,10 +108,20 @@ function ShareBar({
   );
 }
 
-/** Road-type mix of the route. */
+/**
+ * Road-type mix of the route. When the provider gave neither a road mix nor speeds (a failed or
+ * timed-out enrichment call), says so instead of showing nothing.
+ */
 export function RoadBar({ route }: { route: Route }) {
   const slices = route.road_breakdown;
-  if (slices === undefined || slices.length === 0) return null;
+  if (slices === undefined || slices.length === 0) {
+    const speeds = route.speed_profile;
+    return speeds === undefined || speeds.length === 0 ? (
+      <span className="route-facts__note">
+        <FormattedMessage id="route.mixUnavailable" />
+      </span>
+    ) : null;
+  }
   return (
     <ShareBar
       items={slices.map((slice) => ({

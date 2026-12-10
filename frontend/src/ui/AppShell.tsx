@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { FormattedMessage } from 'react-intl';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 /** The product mark (decorative; the product name is always written next to it). */
 export function BrandMark() {
@@ -41,6 +42,7 @@ export function AppShell({ versions, search, started, children }: AppShellProps)
               <FormattedMessage id="app.previewBadge" />
             </span>
           </p>
+          <LanguageSwitcher />
         </div>
       </header>
       <main className="site-main" id="main">

@@ -11,6 +11,10 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 
 - **Consumption prediction (branch `feature/route-prediction`, experimental):** beside the rating-based estimate, `POST /v1/predictions` adjusts a petrol car's official rating for the route's average speed. It gives a figure only for trips like those it was tested on (up to 20.1 km, average speed 13.1 to 87.9 km/h), so most intercity trips get none. Hybrid, diesel and electric cars get none either. Its error against official ratings has not been measured. It is not production-ready ([ADR-0011](docs/adr/0011-consumption-prediction.md), [evaluation](docs/ml/evaluation-report.md), [review](docs/reviews/prediction-review.md)).
 
+- **M4a, trust and languages (branch `m4/trust-and-i18n`):** the app is available in English, French and Arabic (right to left), with a language switcher in the header (`?lang=fr` or `?lang=ar` opens a language directly). EU and US reference prices are from the week of 2026-12-07; the Tunisian regulated prices are still those effective 2022-11-24, the latest the ministry publishes, and are shown as possibly outdated. Prediction decisions are recorded in [ADR-0011 amendment 2](docs/adr/0011-consumption-prediction.md). The rating-to-real-world gap study could not run (licence not confirmed on the source; [study](docs/ml/rating-gap-study.md)), so the headline method is unchanged.
+
+> **Translations not reviewed.** The French and Arabic texts were written without review by a native speaker. Until a person checks them, treat their wording as provisional; the English text is the reference.
+
 ## Run the app locally
 
 Use two terminals. Prerequisites are under [Setup](#setup).
@@ -95,6 +99,10 @@ uvx openapi-spec-validator contracts/openapi.yaml
 uvx openapi-spec-validator contracts/lookups.openapi.yaml
 uvx openapi-spec-validator contracts/predictions.openapi.yaml
 ```
+
+### Reference energy prices
+
+Prices are refreshed by hand, never on a user's request: `python -I backend/scripts/refresh_energy_prices.py --download-dir <new empty dir>` downloads the EU, US and Tunisian sources and rewrites `backend/data/lookups/energy-prices.json`, refusing unexpected formats, older dates and an unannounced change of the Tunisian effective date. Details: [docs/data/lookup-snapshots.md](docs/data/lookup-snapshots.md).
 
 ### Model pipeline (`ml/`)
 

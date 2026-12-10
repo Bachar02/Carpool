@@ -230,6 +230,40 @@ a {
   min-block-size: 4rem;
 }
 
+/* Language switcher: a native select on the night surface, at the inline end of the header. */
+.language {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+  font-size: var(--text-sm);
+}
+
+.language__label {
+  color: var(--on-night-muted);
+}
+
+.language__select {
+  min-block-size: 2.75rem;
+  padding-block: var(--space-1);
+  padding-inline: var(--space-3);
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: var(--radius-sm);
+  background: var(--night);
+  color: var(--on-night);
+  font: inherit;
+}
+
+.language__select:focus-visible {
+  outline: 3px solid var(--lime);
+  outline-offset: 2px;
+}
+
+/* Arabic letters join: any letter-spacing breaks the joins, so tracking is off for Arabic. */
+:lang(ar) * {
+  letter-spacing: normal !important;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -605,7 +639,8 @@ a {
   gap: var(--space-2);
   padding: var(--space-4);
   border-radius: var(--radius-md);
-  border: 2px solid var(--border);
+  /* A control boundary (the radio itself is invisible): 3:1 against the page, WCAG 1.4.11. */
+  border: 2px solid var(--field-border);
 }
 
 .route-card__input:checked + .route-card__body {

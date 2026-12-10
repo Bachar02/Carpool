@@ -19,6 +19,7 @@ vi.mock('maplibre-gl', () => {
     LngLatBounds: Bounds,
     Marker: Unavailable,
     NavigationControl: Unavailable,
+    AttributionControl: Unavailable,
     setWorkerUrl: () => undefined,
   };
 });

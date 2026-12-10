@@ -1,15 +1,25 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { IntlRoot } from './i18n/IntlRoot';
-import { getMessages, getTextDirection, resolveLocale } from './i18n/locales';
+import { LocaleRoot } from './i18n/LocaleRoot';
+import { initialLocale, rememberLocale } from './i18n/preference';
 import './styles.css';
 
-const locale = resolveLocale(navigator.languages);
-const root = document.documentElement;
-root.lang = locale;
-root.dir = getTextDirection(locale);
-document.title = getMessages(locale)['app.title'] ?? document.title;
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const locale = initialLocale(window.location.search, storage(), navigator.languages);
+
+const remember = (chosen: string) => {
+  rememberLocale(chosen, storage(), window.location, (url) => {
+    window.history.replaceState(window.history.state, '', url);
+  });
+};
 
 const container = document.getElementById('root');
 if (container === null) {
@@ -18,8 +28,8 @@ if (container === null) {
 
 createRoot(container).render(
   <StrictMode>
-    <IntlRoot locale={locale}>
+    <LocaleRoot initial={locale} onChange={remember}>
       <App />
-    </IntlRoot>
+    </LocaleRoot>
   </StrictMode>,
 );

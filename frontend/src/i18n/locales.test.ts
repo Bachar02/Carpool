@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import en from './messages/en.json';
-import { DEFAULT_LOCALE, getMessages, getTextDirection, resolveLocale } from './locales';
+import {
+  DEFAULT_LOCALE,
+  formattingLocale,
+  getMessages,
+  getTextDirection,
+  resolveLocale,
+} from './locales';
 
 describe('locales', () => {
   it('derives text direction from the locale script', () => {
@@ -14,9 +20,17 @@ describe('locales', () => {
 
   it('resolves the first supported preference and falls back to en', () => {
     expect(resolveLocale(['en-GB', 'fr'])).toBe('en');
-    expect(resolveLocale(['fr-FR', 'de'])).toBe(DEFAULT_LOCALE);
+    expect(resolveLocale(['fr-FR', 'de'])).toBe('fr');
+    expect(resolveLocale(['ar-TN'])).toBe('ar');
+    expect(resolveLocale(['de-DE', 'it'])).toBe(DEFAULT_LOCALE);
     expect(resolveLocale(['%%invalid', 'en'])).toBe('en');
     expect(resolveLocale([])).toBe('en');
+  });
+
+  it('formats Arabic with Western digits', () => {
+    expect(formattingLocale('ar')).toBe('ar-u-nu-latn');
+    expect(new Intl.Locale(formattingLocale('ar')).numberingSystem).toBe('latn');
+    expect(formattingLocale('fr')).toBe('fr');
   });
 
   it('serves the en catalogue', () => {
