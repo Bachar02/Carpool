@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useId, type ReactNode } from 'react';
 import { FormattedMessage } from 'react-intl';
 import type { Route, RoutesData } from '../../api/lookups';
-import { LookupError, LookupLoading } from '../lookup/LookupStatus';
+import { FOCUS_LANDING, LookupError, LookupLoading } from '../lookup/LookupStatus';
 import type { LookupState } from '../lookup/useLookup';
 import { RoadBar, RouteFacts, SpeedBar } from './RouteFacts';
 
@@ -55,7 +55,7 @@ export function RouteStep({
   );
   return (
     <section className="routes card" aria-labelledby="routes-heading">
-      <h2 className="card__title" id="routes-heading">
+      <h2 className="card__title" id="routes-heading" tabIndex={-1} {...FOCUS_LANDING}>
         <FormattedMessage id="route.heading" />
       </h2>
       {routes.status === 'loading' ? <LookupLoading id="route.loading" /> : null}

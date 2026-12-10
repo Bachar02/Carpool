@@ -12,10 +12,12 @@ import type {
   ReferenceData,
 } from '../../../api/types';
 import type { LookupApi, Route } from '../../../api/lookups';
+import { FOCUS_LANDING } from '../../lookup/LookupStatus';
 import { PriceSuggestions } from '../../price/PriceSuggestions';
 import { VehiclePicker, type VehicleSelection } from '../../vehicle/VehiclePicker';
 import { RouteFacts } from '../../journey/RouteFacts';
 import { createCurrencyNamer } from '../../../format';
+import { updateThenFocus } from '../../../ui/dom';
 import {
   BASIS_MESSAGES,
   CONSUMPTION_UNIT_MESSAGES,
@@ -82,7 +84,7 @@ export interface EvaluationFormProps {
 
 function SectionHeading({ id, step, title }: { id: string; step: string; title: string }) {
   return (
-    <h3 className="form-section__title" id={id}>
+    <h3 className="form-section__title" id={id} tabIndex={-1} {...FOCUS_LANDING}>
       <span className="form-section__step" aria-hidden="true">
         {step}
       </span>
@@ -284,7 +286,14 @@ export function EvaluationForm({
             selection={vehicle}
             overridden={form.consumptionSource === undefined}
             onChange={(next, variantChanged) => {
-              onVehicle(next);
+              if (next.override && !vehicle.override) {
+                // "Use my own figure" disappears; the figure it opens is where to go next.
+                updateThenFocus(() => {
+                  onVehicle(next);
+                }, fieldDomId('consumptionValue'));
+              } else {
+                onVehicle(next);
+              }
               if (!variantChanged) return;
               const chosen = next.variant;
               onEdit(
@@ -407,10 +416,13 @@ export function EvaluationForm({
             hasExpenses={hasExpenseAmounts(form)}
             applied={form.priceReference}
             onApply={(price) => {
-              onEdit(
-                (current) => applyPriceReference(current, price),
-                ['priceAmount', 'priceCurrency', 'pricePerUnit', 'observedOn'],
-              );
+              // The button becomes an "in use" badge: focus the price it filled in.
+              updateThenFocus(() => {
+                onEdit(
+                  (current) => applyPriceReference(current, price),
+                  ['priceAmount', 'priceCurrency', 'pricePerUnit', 'observedOn'],
+                );
+              }, fieldDomId('priceAmount'));
             }}
           />
         )}
@@ -648,18 +660,21 @@ export function EvaluationForm({
                             : intl.formatMessage({ id: 'form.expenses.removeLabel' }, { number })
                         }
                         onClick={() => {
-                          onEdit(
-                            (current) => ({
-                              ...current,
-                              expensesCleared: false,
-                              expenses: current.expenses.filter((item) => item.id !== row.id),
-                            }),
-                            // Row indices shift: drop every expense error.
-                            Object.keys(err).filter(
-                              (key): key is FieldKey =>
-                                key === 'expenses' || key.startsWith('expense.'),
-                            ),
-                          );
+                          // The row and its button go: continue from "Add an expense".
+                          updateThenFocus(() => {
+                            onEdit(
+                              (current) => ({
+                                ...current,
+                                expensesCleared: false,
+                                expenses: current.expenses.filter((item) => item.id !== row.id),
+                              }),
+                              // Row indices shift: drop every expense error.
+                              Object.keys(err).filter(
+                                (key): key is FieldKey =>
+                                  key === 'expenses' || key.startsWith('expense.'),
+                              ),
+                            );
+                          }, `${ids}-expenses-add`);
                         }}
                       >
                         <FormattedMessage id="form.expenses.remove" />
@@ -679,12 +694,22 @@ export function EvaluationForm({
             ) : (
               <button
                 type="button"
+                id={`${ids}-expenses-add`}
                 className="button button--secondary"
                 onClick={() => {
-                  setExpensesOpen(true);
-                  onEdit(
-                    (current) => ({ ...current, expenses: [...current.expenses, newExpenseRow()] }),
-                    ['expenses'],
+                  // Continue in the new row (this button is gone once the limit is reached).
+                  updateThenFocus(
+                    () => {
+                      setExpensesOpen(true);
+                      onEdit(
+                        (current) => ({
+                          ...current,
+                          expenses: [...current.expenses, newExpenseRow()],
+                        }),
+                        ['expenses'],
+                      );
+                    },
+                    fieldDomId(`expense.${String(form.expenses.length)}.kind`),
                   );
                 }}
               >

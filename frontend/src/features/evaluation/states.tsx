@@ -113,7 +113,18 @@ export function SubmissionAlert({
       <p className="alert__title">{title}</p>
       <p className="alert__body">{body}</p>
       {retry ? (
-        <button type="button" className="button button--secondary" onClick={onRetry}>
+        <button
+          type="button"
+          className="button button--secondary"
+          onClick={(event) => {
+            // This alert is removed when the retry starts: keep focus on the form's submit button.
+            event.currentTarget
+              .closest('form')
+              ?.querySelector<HTMLButtonElement>('button[type="submit"]')
+              ?.focus();
+            onRetry();
+          }}
+        >
           <FormattedMessage id="submit.retry" />
         </button>
       ) : null}

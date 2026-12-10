@@ -1,7 +1,9 @@
-import { useId } from 'react';
+import { useId, useRef, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { LookupApi, Market, Powertrain, Variant, VehiclesData } from '../../api/lookups';
 import { createRegionNamer } from '../../format';
+import { fieldDomId } from '../evaluation/form/fields';
 import { CONSUMPTION_UNIT_MESSAGES, lookup } from '../evaluation/presentation/messageIds';
 import { useFormat } from '../evaluation/presentation/useFormat';
 import { LookupError, LookupLoading } from '../lookup/LookupStatus';
@@ -47,7 +49,9 @@ function PickerSelect({
   options,
   disabled,
   onChange,
+  ref,
 }: {
+  ref?: Ref<HTMLSelectElement>;
   label: string;
   value: string;
   options: readonly { value: string; label: string }[];
@@ -62,6 +66,7 @@ function PickerSelect({
         {label}
       </label>
       <select
+        ref={ref}
         id={id}
         className="select"
         value={value}
@@ -102,7 +107,24 @@ export function VehiclePicker({
 }) {
   const intl = useIntl();
   const fmt = useFormat();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const marketRef = useRef<HTMLSelectElement>(null);
   const { mode, market, make, model, variant, dataset } = selection;
+
+  /**
+   * Switching between the catalogue and manual entry replaces the button that was used: focus the
+   * consumption field the user now has to fill in, or the market select (the section heading while
+   * the catalogue is still loading), rather than losing focus to the page (WCAG 2.4.3).
+   */
+  const switchMode = (next: VehicleSelection, target: () => HTMLElement | null) => {
+    const section = rootRef.current?.closest('section');
+    flushSync(() => {
+      onChange(next, true);
+    });
+    const element = target();
+    if (element !== null && !element.matches(':disabled')) element.focus();
+    else section?.querySelector<HTMLElement>('[data-focus-landing]')?.focus();
+  };
   const on = mode === 'lookup';
   const markets = useBrowse(api, on ? {} : null);
   const makes = useBrowse(api, on && market !== '' ? { market } : null);
@@ -111,7 +133,7 @@ export function VehiclePicker({
 
   if (mode === 'manual') {
     return (
-      <div className="vehicle-picker">
+      <div className="vehicle-picker" ref={rootRef}>
         <p className="field__hint">
           <FormattedMessage id="vehicle.manual.note" />
         </p>
@@ -119,7 +141,7 @@ export function VehiclePicker({
           type="button"
           className="link-button"
           onClick={() => {
-            onChange(NO_VEHICLE, true);
+            switchMode(NO_VEHICLE, () => marketRef.current);
           }}
         >
           <FormattedMessage id="vehicle.search.instead" />
@@ -140,7 +162,9 @@ export function VehiclePicker({
       type="button"
       className="link-button"
       onClick={() => {
-        onChange({ ...NO_VEHICLE, mode: 'manual' }, true);
+        switchMode({ ...NO_VEHICLE, mode: 'manual' }, () =>
+          document.getElementById(fieldDomId('consumptionValue')),
+        );
       }}
     >
       <FormattedMessage id="vehicle.manual.enter" />
@@ -158,9 +182,10 @@ export function VehiclePicker({
   const unitId = lookup<string, string>(CONSUMPTION_UNIT_MESSAGES, rating?.unit ?? '');
 
   return (
-    <div className="vehicle-picker">
+    <div className="vehicle-picker" ref={rootRef}>
       <div className="vehicle-picker__grid">
         <PickerSelect
+          ref={marketRef}
           label={intl.formatMessage({ id: 'vehicle.market' })}
           value={market}
           disabled={marketList.length === 0}

@@ -30,7 +30,7 @@ import { JourneySearch, NO_PLACE, type Journey } from '../journey/JourneySearch'
 import { RouteStep } from '../journey/RouteStep';
 import { planPrediction, type PredictionPlan } from '../prediction/plan';
 import { RouteAdjustedPanel } from '../prediction/RouteAdjustedPanel';
-import { useRouteAdjusted } from '../prediction/useRouteAdjusted';
+import { useRouteAdjusted, type RouteAdjustedState } from '../prediction/useRouteAdjusted';
 import { useLookup } from '../lookup/useLookup';
 import { NO_VEHICLE, type VehicleSelection } from '../vehicle/VehiclePicker';
 import { ReferenceError, ReferenceSkeleton, ResultsSkeleton, SubmissionAlert } from './states';
@@ -366,7 +366,9 @@ export function EvaluationPage({
                   <span className="spinner" aria-hidden="true" />
                   <FormattedMessage id="results.updating" />
                 </>
-              ) : null}
+              ) : (
+                <PredictionAnnouncement state={routeAdjusted} />
+              )}
             </p>
             {shown === null ? (
               submitting ? (
@@ -413,5 +415,24 @@ export function EvaluationPage({
       />
       {details}
     </AppShell>
+  );
+}
+
+/**
+ * Announces the arrival of the route-adjusted estimate (or that there is none) through the
+ * always-mounted results status region; the panel itself appears later than the main result.
+ */
+function PredictionAnnouncement({ state }: { state: RouteAdjustedState }) {
+  if (state.status !== 'ok') return null;
+  return (
+    <span className="visually-hidden">
+      <FormattedMessage
+        id={
+          state.data.prediction.status === 'predicted'
+            ? 'prediction.announce.ready'
+            : 'prediction.announce.unavailable'
+        }
+      />
+    </span>
   );
 }

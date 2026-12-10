@@ -19,7 +19,22 @@ export function LookupLoading({ id }: { id: string }) {
   );
 }
 
-/** A failed lookup: what happened, a retry, and the manual way forward. */
+/** Marks the heading that receives focus when a retry removes the button (`tabIndex={-1}` too). */
+export const FOCUS_LANDING = { 'data-focus-landing': '' } as const;
+
+/**
+ * Runs a retry whose button is about to disappear. Unless `onRetry` already moved focus, focus goes
+ * to the marked heading of the enclosing section instead of being lost to the page (WCAG 2.4.3).
+ */
+export function retryKeepingFocus(button: HTMLElement, onRetry: () => void) {
+  const landing = button.closest('section')?.querySelector<HTMLElement>('[data-focus-landing]');
+  onRetry();
+  if (document.activeElement === button) landing?.focus();
+}
+
+/**
+ * A failed lookup: what happened, a retry (see retryKeepingFocus), and the manual way forward.
+ */
 export function LookupError({
   reason,
   onRetry,
@@ -35,7 +50,13 @@ export function LookupError({
         <FormattedMessage id={FAILURE_MESSAGES[reason]} />
       </p>
       <div className="lookup-error__actions">
-        <button type="button" className="button button--secondary" onClick={onRetry}>
+        <button
+          type="button"
+          className="button button--secondary"
+          onClick={(event) => {
+            retryKeepingFocus(event.currentTarget, onRetry);
+          }}
+        >
           <FormattedMessage id="lookup.retry" />
         </button>
         {children}
