@@ -28,6 +28,9 @@ import type { TripContext } from './results/JourneySection';
 import { ResultsView } from './results/ResultsPanel';
 import { JourneySearch, NO_PLACE, type Journey } from '../journey/JourneySearch';
 import { RouteStep } from '../journey/RouteStep';
+import { planPrediction, type PredictionPlan } from '../prediction/plan';
+import { RouteAdjustedPanel } from '../prediction/RouteAdjustedPanel';
+import { useRouteAdjusted } from '../prediction/useRouteAdjusted';
 import { useLookup } from '../lookup/useLookup';
 import { NO_VEHICLE, type VehicleSelection } from '../vehicle/VehiclePicker';
 import { ReferenceError, ReferenceSkeleton, ResultsSkeleton, SubmissionAlert } from './states';
@@ -49,6 +52,8 @@ interface ShownResult {
   /** Serialized inputs at submit time; any difference marks the result as outdated. */
   snapshot: string;
   context: TripContext;
+  /** What to ask the prediction service about this submission. */
+  prediction: PredictionPlan;
 }
 
 /** A new object per request, so that repeated requests for the same target still run. */
@@ -88,6 +93,7 @@ export function EvaluationPage({
   const [vehicle, setVehicle] = useState<VehicleSelection>(NO_VEHICLE);
   const summaryRef = useRef<HTMLDivElement>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const routeAdjusted = useRouteAdjusted(lookups, apiRef, shown?.prediction);
 
   // Load the reference data (and create the API) on start and on every retry.
   useEffect(() => {
@@ -253,11 +259,17 @@ export function EvaluationPage({
     setErrors(NO_ERRORS);
     setSubmitting(true);
     const snapshot = snapshotOf(effective, context);
+    const prediction = planPrediction({
+      request: built.request,
+      route: manual ? undefined : context.route,
+      vehicle,
+      form: effective,
+    });
     const outcome = await api.evaluate(built.request);
     setSubmitting(false);
     switch (outcome.kind) {
       case 'ok':
-        setShown({ result: outcome.result, origin: outcome.origin, snapshot, context });
+        setShown({ result: outcome.result, origin: outcome.origin, snapshot, context, prediction });
         setFocusRequest({ target: 'results' });
         break;
       case 'validation_failed':
@@ -367,6 +379,7 @@ export function EvaluationPage({
                 context={shown.context}
                 outdated={outdated}
                 headingRef={resultsHeadingRef}
+                routeAdjusted={<RouteAdjustedPanel plan={shown.prediction} state={routeAdjusted} />}
               />
             )}
           </div>

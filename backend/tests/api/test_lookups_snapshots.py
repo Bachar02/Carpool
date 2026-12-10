@@ -221,7 +221,7 @@ def test_provider_settings_defaults_and_overrides() -> None:
         "http://example.test",
         "ftp://example.test",
         "https://",
-        "https://user:SECRET@example.test",
+        "https://user:SECRET@example.test",  # pragma: allowlist secret
         "https://example.test/?key=SECRET",
         "https://example.test/#x",
         "https://example.test:SECRET",

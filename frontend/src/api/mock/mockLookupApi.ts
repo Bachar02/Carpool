@@ -10,5 +10,7 @@ export function createMockLookupApi(): LookupApi {
     findRoutes: unavailable,
     browseVehicles: unavailable,
     getEnergyPrices: unavailable,
+    searchVehicles: unavailable,
+    predictConsumption: unavailable,
   };
 }

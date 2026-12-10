@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import json
 import re
+import unicodedata
 import zlib
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
@@ -16,14 +17,15 @@ from pathlib import Path
 from typing import Any, Final
 
 from carpool_eval.domain.numbers import is_decimal_string
+from carpool_eval.domain.prediction import Powertrain
 from carpool_eval.domain.units import ConsumptionUnit, EnergyType, EnergyUnit
 from carpool_eval.ports.providers import (
     Market,
-    Powertrain,
     PriceKind,
     PriceReference,
     Provenance,
     RatedConsumption,
+    VehicleMatch,
     VehicleVariant,
 )
 
@@ -36,6 +38,7 @@ _MARKET_ID: Final = re.compile(r"[a-z]{2,8}")
 _PROVIDER_ID: Final = re.compile(r"[a-z0-9_.-]+")
 _CURRENCY: Final = re.compile(r"[A-Z]{3}")
 _COUNTRY: Final = re.compile(r"[A-Z]{2}")
+MAX_SEARCH_MATCHES: Final = 20
 
 
 class SnapshotError(Exception):
@@ -136,10 +139,30 @@ def _load_vehicles(path: Path, market: Market, retrieved_at: datetime) -> _Index
     return index
 
 
+def _fold(text: str) -> str:
+    """Case- and accent-insensitive form, for matching."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+# (folded make, folded "make model", the pair), in alphabetical order
+type _SearchEntries = list[tuple[str, str, VehicleMatch]]
+
+
+def _search_entries(index: _Index) -> _SearchEntries:
+    entries = [
+        (_fold(make), _fold(f"{make} {model}"), VehicleMatch(make, model))
+        for make, models in index.items()
+        for model in models
+    ]
+    return sorted(entries, key=lambda e: (e[0], e[1], e[2].make, e[2].model))
+
+
 class SnapshotVehicleCatalog:
     def __init__(self, directory: Path) -> None:
         self._markets: dict[str, Market] = {}
         self._index: dict[str, _Index] = {}
+        self._search: dict[str, _SearchEntries] = {}
         listing = directory / "markets.json"
         if not listing.is_file():
             return
@@ -153,6 +176,7 @@ class SnapshotVehicleCatalog:
             if path.is_file():  # a market without its file is not offered
                 self._markets[market.id] = market
                 self._index[market.id] = _load_vehicles(path, market, retrieved_at)
+                self._search[market.id] = _search_entries(self._index[market.id])
 
     def markets(self) -> tuple[Market, ...]:
         return tuple(self._markets.values())
@@ -165,6 +189,18 @@ class SnapshotVehicleCatalog:
 
     def variants(self, market: str, make: str, model: str) -> tuple[VehicleVariant, ...]:
         return tuple(self._index.get(market, {}).get(make, {}).get(model, ()))
+
+    def search(self, market: str, query: str) -> tuple[VehicleMatch, ...]:
+        tokens = [token for token in _fold(query).split() if token]
+        if not tokens:
+            return ()
+        found = [
+            (make, match)
+            for make, name, match in self._search.get(market, [])
+            if all(token in name for token in tokens)
+        ]
+        found.sort(key=lambda item: not item[0].startswith(tokens[0]))  # stable
+        return tuple(match for _, match in found[:MAX_SEARCH_MATCHES])
 
 
 def _price(item: Mapping[str, Any]) -> tuple[tuple[str, EnergyType], PriceReference]:

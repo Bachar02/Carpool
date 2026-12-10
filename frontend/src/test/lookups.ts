@@ -82,6 +82,8 @@ export interface FakeLookupOptions {
   routes?: LookupApi['findRoutes'];
   vehicles?: LookupApi['browseVehicles'];
   prices?: LookupApi['getEnergyPrices'];
+  search?: LookupApi['searchVehicles'];
+  predict?: LookupApi['predictConsumption'];
 }
 
 /** A catalogue with one market, make, model and variant. */
@@ -122,5 +124,7 @@ export function fakeLookups(options: FakeLookupOptions = {}): LookupApi {
         Promise.resolve(ok({ routes: ROUTES, provenance: PROVENANCE, attribution: ATTRIBUTION }))),
     browseVehicles: options.vehicles ?? (() => Promise.resolve(ok({ markets: [] }))),
     getEnergyPrices: options.prices ?? (() => Promise.resolve(ok({ prices: [] }))),
+    searchVehicles: options.search ?? (() => Promise.resolve(ok({ matches: [] }))),
+    predictConsumption: options.predict ?? (() => Promise.resolve(down())),
   };
 }

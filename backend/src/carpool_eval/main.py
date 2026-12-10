@@ -1,12 +1,13 @@
 """Composition root: load configuration and reference data, wire the application.
 
-``create_app`` is the only place that performs I/O at startup (reading the ISO 4217 table and the
-lookup snapshots) and the only place that chooses the clock and the concrete adapters. Tests
-inject settings, clock, provider transport and timing.
+``create_app`` is the only place that performs I/O at startup (reading the ISO 4217 table, the
+lookup snapshots and the prediction model) and the only place that chooses the clock and the
+concrete adapters. Tests inject settings, clock, provider transport and timing.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from datetime import datetime
@@ -19,6 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from carpool_eval.adapters import photon, valhalla
 from carpool_eval.adapters.http import ProviderClient, Timing
+from carpool_eval.adapters.route_model import JsonRouteModel
 from carpool_eval.adapters.snapshots import (
     SnapshotEnergyPrices,
     SnapshotError,
@@ -27,11 +29,16 @@ from carpool_eval.adapters.snapshots import (
 from carpool_eval.api.lookup_routes import LOOKUP_STATE_KEY
 from carpool_eval.api.lookup_routes import router as lookup_router
 from carpool_eval.api.middleware import REQUEST_LOGGER_NAME, SecurityMiddleware
+from carpool_eval.api.prediction_routes import PREDICTION_STATE_KEY
+from carpool_eval.api.prediction_routes import router as prediction_router
 from carpool_eval.api.routes import SERVICE_STATE_KEY, problem_response, router
 from carpool_eval.application.evaluate_offer import Clock, EvaluationService, system_clock
 from carpool_eval.application.lookups import LookupService
+from carpool_eval.application.predictions import PredictionService
 from carpool_eval.config import ConfigurationError, ProviderSettings, Settings, load_settings
 from carpool_eval.domain.currency_table import CurrencyTable, parse_currency_table
+from carpool_eval.domain.prediction import RouteModel
+from carpool_eval.ports.prediction import RouteModelError, RouteModelSource
 
 _HTTP_CODES: Final = {
     404: ("not_found", "No such resource."),
@@ -52,6 +59,16 @@ def configure_logging(settings: Settings) -> None:
         handler.setFormatter(logging.Formatter("%(message)s"))
         logger.addHandler(handler)
     logger.propagate = False
+
+
+def load_route_model(source: RouteModelSource) -> RouteModel | None:
+    """A missing or invalid model only disables predictions (ADR-0011), with a warning."""
+    try:
+        return source.load()
+    except RouteModelError as exc:
+        record = {"event": "route_model_unavailable", "detail": str(exc)}
+        logging.getLogger(REQUEST_LOGGER_NAME).warning(json.dumps(record, separators=(",", ":")))
+        return None
 
 
 async def _http_exception_handler(request: Request, exc: Exception) -> Response:
@@ -119,6 +136,10 @@ def create_app(
         transport=provider_transport,
         timing=timing if timing is not None else Timing(),
     )
+    predictions = PredictionService(
+        model=load_route_model(JsonRouteModel(resolved.route_model_path)),
+        clock=clock if clock is not None else system_clock,
+    )
     app = FastAPI(
         title="Carpool Price Evaluator API",
         docs_url=None,
@@ -127,8 +148,10 @@ def create_app(
     )
     setattr(app.state, SERVICE_STATE_KEY, service)
     setattr(app.state, LOOKUP_STATE_KEY, lookups)
+    setattr(app.state, PREDICTION_STATE_KEY, predictions)
     app.include_router(router)
     app.include_router(lookup_router)
+    app.include_router(prediction_router)
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     # Unhandled exceptions are turned into a 500 problem by SecurityMiddleware, so the
     # response keeps the security headers (review Q-55).

@@ -3,7 +3,7 @@ import { FormattedMessage } from 'react-intl';
 import type { Route, RoutesData } from '../../api/lookups';
 import { LookupError, LookupLoading } from '../lookup/LookupStatus';
 import type { LookupState } from '../lookup/useLookup';
-import { RoadBar, RouteFacts } from './RouteFacts';
+import { RoadBar, RouteFacts, SpeedBar } from './RouteFacts';
 
 const RouteMap = lazy(() => import('./RouteMap'));
 
@@ -96,6 +96,7 @@ export function RouteStep({
                   </span>
                   <RouteFacts route={route} />
                   <RoadBar route={route} />
+                  <SpeedBar route={route} />
                 </span>
               </label>
             ))}
@@ -103,6 +104,11 @@ export function RouteStep({
           {selected.road_breakdown === undefined ? null : (
             <p className="fine-print">
               <FormattedMessage id="road.note" />
+            </p>
+          )}
+          {selected.speed_profile === undefined ? null : (
+            <p className="fine-print">
+              <FormattedMessage id="speed.note" />
             </p>
           )}
           <p className="attribution">

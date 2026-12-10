@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CURRENCY_TABLE_PATH = _BACKEND_ROOT / "data" / "iso4217.csv"
 DEFAULT_LOOKUP_DATA_DIR = _BACKEND_ROOT / "data" / "lookups"
+DEFAULT_ROUTE_MODEL_PATH = _BACKEND_ROOT / "data" / "models" / "route-model-v1.json"
 DEFAULT_PHOTON_URL = "https://photon.komoot.io"
 DEFAULT_VALHALLA_URL = "https://valhalla1.openstreetmap.de"
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -54,6 +55,7 @@ class Settings:
     lookup_data_dir: Path
     photon: ProviderSettings
     valhalla: ProviderSettings
+    route_model_path: Path  # may not exist: predictions are then unavailable
 
 
 def _is_allowed_url(url: str) -> bool:
@@ -127,6 +129,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     lookup_data_dir = Path(raw_data_dir) if raw_data_dir else DEFAULT_LOOKUP_DATA_DIR
     if raw_data_dir and not lookup_data_dir.is_dir():
         problems.append("CARPOOL_LOOKUP_DATA_DIR must point to an existing directory.")
+    raw_model_path = source.get("CARPOOL_ROUTE_MODEL_PATH") or ""
+    route_model_path = Path(raw_model_path) if raw_model_path else DEFAULT_ROUTE_MODEL_PATH
+    if raw_model_path and not route_model_path.is_file():
+        problems.append("CARPOOL_ROUTE_MODEL_PATH must point to an existing file.")
     photon = _parse_provider(source, "PHOTON", DEFAULT_PHOTON_URL, 3, problems)
     valhalla = _parse_provider(source, "VALHALLA", DEFAULT_VALHALLA_URL, 10, problems)
 
@@ -139,4 +145,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         lookup_data_dir=lookup_data_dir,
         photon=photon,
         valhalla=valhalla,
+        route_model_path=route_model_path,
     )

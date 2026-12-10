@@ -1,6 +1,6 @@
 import { FormattedMessage } from 'react-intl';
 import type { Powertrain, PriceReference, Route } from '../../../api/lookups';
-import { RoadBar, RouteFacts } from '../../journey/RouteFacts';
+import { RoadBar, RouteFacts, SpeedBar } from '../../journey/RouteFacts';
 
 /** What the user selected when the estimate was requested. Display only. */
 export interface TripContext {
@@ -33,9 +33,15 @@ export function JourneySection({ context }: { context: TripContext }) {
           </p>
           <RouteFacts route={route} />
           <RoadBar route={route} />
+          <SpeedBar route={route} />
           {route.road_breakdown === undefined ? null : (
             <p className="section__note">
               <FormattedMessage id="road.note" />
+            </p>
+          )}
+          {route.speed_profile === undefined ? null : (
+            <p className="section__note">
+              <FormattedMessage id="speed.note" />
             </p>
           )}
         </>

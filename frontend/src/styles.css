@@ -2280,3 +2280,114 @@ a {
     outline: 2px solid CanvasText;
   }
 }
+
+/* ---------------------------------------------------------------- Speed bands, search, prediction */
+
+.speed {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.speed__title {
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.speed__seg--under_30 {
+  fill: var(--road-other);
+}
+
+.speed__seg--30_to_60 {
+  fill: var(--road-local);
+}
+
+.speed__seg--60_to_90 {
+  fill: var(--road-major);
+}
+
+.speed__seg--over_90 {
+  fill: var(--road-motorway);
+}
+
+.vehicle-search {
+  display: grid;
+  gap: var(--space-1);
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.vehicle-search__input {
+  min-block-size: 2.75rem;
+  min-inline-size: 0;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.vehicle-search__input:disabled {
+  opacity: 0.55;
+}
+
+.prediction {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+
+.prediction__title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.prediction__subtitle {
+  font-weight: 700;
+}
+
+.prediction__value {
+  font-size: var(--text-2xl);
+  font-weight: 750;
+}
+
+.prediction__about {
+  font-size: var(--text-sm);
+}
+
+.prediction__block {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.prediction__details summary {
+  min-block-size: 2.75rem;
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.prediction__inputs {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.prediction__inputs dt {
+  font-weight: 700;
+}
+
+.prediction__inputs dd {
+  margin: 0;
+}
+
+/* Ranges inside the prediction panel need the full width on phones. */
+@media (max-width: 30rem) {
+  .prediction .side-by-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -44,6 +44,8 @@ from carpool_eval.ports.providers import (
     Route,
     RouteResults,
     RouteVariant,
+    SpeedBand,
+    SpeedShare,
 )
 
 PROVIDER_ID: Final = "fossgis_valhalla"
@@ -147,25 +149,62 @@ def materially_different(candidate: Route, other: Route) -> bool:
     )
 
 
-def road_breakdown(body: bytes, length_km: Fraction) -> tuple[RoadShare, ...] | None:
-    """Distance by road category, or ``None`` if the trace does not cover the route."""
+def _trace_edges(body: bytes) -> list[dict[str, Any]]:
     document = parse_object(body)
     if document.get("units") != "kilometers":
         raise MalformedResponseError("unexpected units")
+    return [as_object(item) for item in as_list(document.get("edges"))]
+
+
+def _covers(total: Fraction, length_km: Fraction) -> bool:
+    return total > 0 and abs(total - length_km) <= length_km * _TRACE_LENGTH_TOLERANCE
+
+
+def road_breakdown(body: bytes, length_km: Fraction) -> tuple[RoadShare, ...] | None:
+    """Distance by road category, or ``None`` if the trace does not cover the route."""
     totals = dict.fromkeys(RoadCategory, Fraction(0))
-    for item in as_list(document.get("edges")):
-        edge = as_object(item)
+    for edge in _trace_edges(body):
         road_class = edge.get("road_class")
         category = RoadCategory.OTHER
         if edge.get("use") != "ferry" and isinstance(road_class, str):
             category = _ROAD_CLASSES.get(road_class, RoadCategory.OTHER)
         totals[category] += _exact(edge.get("length"), 0, 100_000)
     total = sum(totals.values(), Fraction(0))
-    if total <= 0 or abs(total - length_km) > length_km * _TRACE_LENGTH_TOLERANCE:
+    if not _covers(total, length_km):
         return None
     return tuple(
         RoadShare(category, format_fixed(km, 3), format_fixed(km * 100 / total, 1))
         for category, km in totals.items()
+        if km > 0
+    )
+
+
+def _speed_band(speed_kmh: Fraction) -> SpeedBand:
+    if speed_kmh < 30:
+        return SpeedBand.UNDER_30
+    if speed_kmh < 60:
+        return SpeedBand.FROM_30_TO_60
+    if speed_kmh < 90:
+        return SpeedBand.FROM_60_TO_90
+    return SpeedBand.OVER_90
+
+
+def speed_profile(body: bytes, length_km: Fraction) -> tuple[SpeedShare, ...] | None:
+    """Distance by modelled edge speed. ``None`` if any edge has no usable speed (nothing is
+    filled in) or the trace does not cover the route."""
+    totals = dict.fromkeys(SpeedBand, Fraction(0))
+    for edge in _trace_edges(body):
+        try:
+            speed = _exact(edge.get("speed"), 0, 500)
+        except MalformedResponseError:
+            return None
+        totals[_speed_band(speed)] += _exact(edge.get("length"), 0, 100_000)
+    total = sum(totals.values(), Fraction(0))
+    if not _covers(total, length_km):
+        return None
+    return tuple(
+        SpeedShare(band, format_fixed(km, 3), format_fixed(km * 100 / total, 1))
+        for band, km in totals.items()
         if km > 0
     )
 
@@ -219,7 +258,8 @@ class ValhallaRouting:
         for trip in trips:
             route = trip.route
             if route.variant is not RouteVariant.ALTERNATIVE and in_budget():
-                route = replace(route, road_breakdown=await self._breakdown(trip))
+                breakdown, speeds = await self._trace(trip)
+                route = replace(route, road_breakdown=breakdown, speed_profile=speeds)
             routes.append(route)
         return RouteResults(tuple(routes), Provenance(PROVIDER_ID, retrieved_at), ATTRIBUTION)
 
@@ -247,9 +287,12 @@ class ValhallaRouting:
             return LookupFailure(LookupFailureReason.BAD_RESPONSE)
         return trips
 
-    async def _breakdown(self, trip: _Trip) -> tuple[RoadShare, ...] | None:
+    async def _trace(
+        self, trip: _Trip
+    ) -> tuple[tuple[RoadShare, ...] | None, tuple[SpeedShare, ...] | None]:
+        """One ``/trace_attributes`` call for both summaries."""
         if trip.encoded_shape is None:
-            return None
+            return None, None
         response = await self._client.request(
             "POST",
             "/trace_attributes",
@@ -260,14 +303,15 @@ class ValhallaRouting:
                 "units": "kilometers",
                 "filters": {
                     "action": "include",
-                    "attributes": ["edge.length", "edge.road_class", "edge.use"],
+                    "attributes": ["edge.length", "edge.road_class", "edge.use", "edge.speed"],
                 },
             },
             timeout=OPTIONAL_TIMEOUT_SECONDS,
         )
         if isinstance(response, LookupFailure) or response.status != 200:
-            return None
+            return None, None
         try:
-            return road_breakdown(response.body, trip.length_km)
+            breakdown = road_breakdown(response.body, trip.length_km)
+            return breakdown, speed_profile(response.body, trip.length_km)
         except MalformedResponseError:
-            return None
+            return None, None

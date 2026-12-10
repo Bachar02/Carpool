@@ -94,6 +94,31 @@ paths:
                   models: { type: array, items: { type: string } }
                   variants: { type: array, items: { $ref: '#/components/schemas/Variant' } }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/vehicles/search:
+    get:
+      operationId: searchVehicles
+      parameters:
+        - { in: query, name: market, required: true, schema: { type: string, maxLength: 8 } }
+        - { in: query, name: q, required: true, schema: { type: string, minLength: 2, maxLength: 60 } }
+      responses:
+        '200':
+          description: Up to 20 make/model matches. Empty when nothing matches.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [matches]
+                properties:
+                  matches:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [make, model]
+                      properties: { make: { type: string }, model: { type: string } }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/energy-prices:
     get:
       operationId: getEnergyPrices
@@ -185,6 +210,17 @@ components:
             required: [category, distance_km, share_percent]
             properties:
               category: { type: string, enum: [motorway, major, local, other] }
+              distance_km: { type: string }
+              share_percent: { type: string }
+        speed_profile:
+          type: array
+          description: Omitted when unavailable. Modelled edge speeds, not traffic. Display only.
+          items:
+            type: object
+            additionalProperties: false
+            required: [speed_band, distance_km, share_percent]
+            properties:
+              speed_band: { type: string, enum: [under_30, 30_to_60, 60_to_90, over_90] }
               distance_km: { type: string }
               share_percent: { type: string }
         elevation:

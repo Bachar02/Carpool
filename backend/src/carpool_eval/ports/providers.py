@@ -18,6 +18,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Protocol
 
+from carpool_eval.domain.prediction import Powertrain
 from carpool_eval.domain.units import ConsumptionUnit, EnergyType, EnergyUnit
 
 
@@ -107,6 +108,22 @@ class RoadShare:
     share_percent: str
 
 
+class SpeedBand(StrEnum):
+    """Modelled edge speed in km/h; each band includes its lower bound."""
+
+    UNDER_30 = "under_30"
+    FROM_30_TO_60 = "30_to_60"
+    FROM_60_TO_90 = "60_to_90"
+    OVER_90 = "over_90"
+
+
+@dataclass(frozen=True, slots=True)
+class SpeedShare:
+    speed_band: SpeedBand
+    distance_km: str
+    share_percent: str
+
+
 @dataclass(frozen=True, slots=True)
 class Elevation:
     ascent_m: str
@@ -123,6 +140,7 @@ class Route:
     elevation: Elevation | None = None
     has_toll: bool | None = None
     has_ferry: bool | None = None
+    speed_profile: tuple[SpeedShare, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,15 +157,6 @@ class RouteProvider(Protocol):
 
 
 # ---------------------------------------------------------------- reference snapshots
-
-
-class Powertrain(StrEnum):
-    PETROL = "petrol"
-    DIESEL = "diesel"
-    LPG = "lpg"
-    ELECTRIC = "electric"
-    HYBRID = "hybrid"
-    PLUG_IN_HYBRID = "plug_in_hybrid"
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,6 +186,12 @@ class VehicleVariant:
     consumption: RatedConsumption | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class VehicleMatch:
+    make: str
+    model: str
+
+
 class VehicleCatalog(Protocol):
     """Local snapshot: lookups cannot fail; unknown names give an empty result."""
 
@@ -187,6 +202,11 @@ class VehicleCatalog(Protocol):
     def models(self, market: str, make: str) -> tuple[str, ...]: ...
 
     def variants(self, market: str, make: str, model: str) -> tuple[VehicleVariant, ...]: ...
+
+    def search(self, market: str, query: str) -> tuple[VehicleMatch, ...]:
+        """At most 20 make/model pairs containing every word of ``query``, ignoring case and
+        accents. Pairs whose make starts with the first word come first, then alphabetical."""
+        ...
 
 
 class PriceKind(StrEnum):
