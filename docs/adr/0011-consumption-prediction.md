@@ -24,7 +24,7 @@
      no speed or distance stratum gets worse by more than 5 %, and it uses only features the
      product has before a trip.
 6. The client may feed the predicted figure into `/v1/evaluations` with basis `estimate`
-   (existing −20/+20 band). The rating-based result is shown beside it. Which one is the headline
+   (existing −20/+20 band; **superseded by amendment 2: basis `official_rating`**). The rating-based result is shown beside it. Which one is the headline
    is a pricing-semantics decision for the product owner.
 
 ## Amendment (2026-12-05, after evaluation)
@@ -100,6 +100,14 @@ On 2026-12-09 the product owner delegated these pricing-semantics decisions to t
 | **The predicted figure keeps the official-rating band (-10/+20 %)** until validation data exists. It is sent to `/v1/evaluations` with basis `official_rating`, never `estimate`. | It is the rating times a route factor, so it inherits the rating's known gap to real use; switching to `estimate` lowered the band and dropped the understatement note (review PR-04). To be revisited with fill-to-fill data ([validation log](../ml/validation-log.md)) or the rating-gap study. |
 | **French ratings use the upper bound of the WLTP range**, labelled "upper value of the published range". | Cautious for drivers: real consumption is usually above the WLTP figure (published EU gap about 20 % for petrol), so the upper bound understates the cost less. The label says which bound is used (review PR-06). |
 | **Hybrid prediction stays withheld.** | On held-out vehicles the hybrid curve is worse than ignoring the route above 60 km/h and above 15 km, the strata closest to carpool trips, and has almost no advantage left if the router is 20 % optimistic (evaluation report §3, §5). |
+
+Follow-up from the M4a re-review ([prediction-rereview.md](../reviews/prediction-rereview.md)):
+
+| Decision | Reason |
+|---|---|
+| **The predicted figure always shows Low confidence** (RR-02). | Its error against official ratings has never been measured. Under basis `official_rating` the evaluation would give it the same level as the headline, which would present unvalidated output as equally reliable. |
+| **The second evaluation carries no advertised price.** | No verdict is drawn from it, so nothing should compute one. |
+| **No change for predicted figures below the typical rating range** (RR-03). | Such figures need a petrol rating near 2 L/100 km; hybrid and plug-in hybrid are not predicted, so this does not occur in supported cases. Accepted as a low-severity wording issue. |
 
 These are recorded as the lead's decisions under delegation; the product owner may reverse any of
 them. The review's open items PR-13 and PR-14 are handled in the M4a re-review

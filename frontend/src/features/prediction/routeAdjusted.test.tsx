@@ -209,9 +209,10 @@ describe('route-adjusted estimate', () => {
           retrieved_at: '2026-12-04T10:00:00Z',
         },
       },
-      consumption_basis: 'estimate',
+      consumption_basis: 'official_rating',
     });
     expect(api.requests[1]?.trip).toEqual(api.requests[0]?.trip);
+    expect(api.requests[1]).not.toHaveProperty('advertised_price');
     for (const text of [
       '6.13 L/100 km',
       '5.20 to 7.40 L/100 km',
@@ -224,6 +225,7 @@ describe('route-adjusted estimate', () => {
       'No above or below verdict',
       'often understate real-world consumption',
       'highest value of the published range',
+      'Low confidence',
     ]) {
       expect(region).toHaveTextContent(text);
     }

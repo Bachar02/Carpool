@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: Carpool Price Evaluator - consumption prediction API
-  version: 0.1.0
+  version: 0.1.1
   summary: Route-adjusted energy consumption prediction (experimental). See ADR-0011.
   description: |
     Pre-release. A prediction never changes POST /v1/evaluations. The client may copy
-    `consumption` into an evaluation with basis `estimate` and source
+    `consumption` into an evaluation with basis `official_rating` (the figure is the rating
+    times a route factor, ADR-0011 amendment 2) and source
     {kind: provider, provider_id: <model.id>, retrieved_at: <generated_at>}.
     Conventions follow openapi.yaml: decimals are strings, strict validation, unknown fields
     rejected, RFC 9457 problems, 16 KiB body limit, same security headers. No places or

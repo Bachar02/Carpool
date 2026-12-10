@@ -12,15 +12,22 @@ export interface RouteAdjusted {
 
 export type RouteAdjustedState = LookupState<RouteAdjusted> & { retry: () => void };
 
-/** The rating-based request with the predicted consumption, as a provider estimate. */
+/**
+ * The rating-based request with the predicted consumption. It keeps the official-rating band
+ * (-10/+20 %) and its understatement note: the figure is the rating times a route factor, so it
+ * inherits the rating's gap to real use (ADR-0011 amendment 2).
+ */
 export function predictedEvaluation(
   request: EvaluationRequest,
   prediction: PredictionResponse,
 ): EvaluationRequest | undefined {
   const { consumption, model, generated_at: generatedAt } = prediction;
   if (consumption === undefined || model === undefined) return undefined;
+  // No advertised price: no above/below verdict is ever drawn from a predicted figure.
+  const withoutPrice = { ...request };
+  delete withoutPrice.advertised_price;
   return {
-    ...request,
+    ...withoutPrice,
     vehicle: {
       ...request.vehicle,
       consumption: {
@@ -28,7 +35,7 @@ export function predictedEvaluation(
         unit: consumption.unit as EvaluationRequest['vehicle']['consumption']['unit'],
         source: { kind: 'provider', provider_id: model.id, retrieved_at: generatedAt },
       },
-      consumption_basis: 'estimate',
+      consumption_basis: 'official_rating',
     },
   };
 }

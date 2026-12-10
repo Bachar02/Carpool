@@ -7,7 +7,7 @@ import { NoteText, UnitLabel } from '../evaluation/presentation/NoteText';
 import { Value, useFormat } from '../evaluation/presentation/useFormat';
 import { ConfidenceBadge } from '../evaluation/results/ConfidenceBadge';
 import { EnergyUnitLabel, Quantity } from '../evaluation/results/sections';
-import { LookupLoading } from '../lookup/LookupStatus';
+import { FOCUS_LANDING, LookupLoading, retryKeepingFocus } from '../lookup/LookupStatus';
 import type { PredictionPlan } from './plan';
 import type { RouteAdjustedState } from './useRouteAdjusted';
 
@@ -188,7 +188,9 @@ function Costs({ result }: { result: EvaluationResult }) {
           </li>
         ))}
       </ul>
-      <ConfidenceBadge level={result.confidence.level} />
+      {/* Always Low: the predicted figure's error against official ratings has never been
+          measured, whatever the evaluation says of its inputs (ADR-0011 amendment 2, RR-02). */}
+      <ConfidenceBadge level="low" />
     </>
   );
 }
@@ -280,7 +282,13 @@ function Predicted({
             <FormattedMessage id="prediction.costFailed" />
           </p>
           <div className="lookup-error__actions">
-            <button type="button" className="button button--secondary" onClick={onRetry}>
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={(event) => {
+                retryKeepingFocus(event.currentTarget, onRetry);
+              }}
+            >
               <FormattedMessage id="lookup.retry" />
             </button>
           </div>
@@ -385,7 +393,13 @@ export function RouteAdjustedPanel({
           <FormattedMessage id="prediction.failed" />
         </p>
         <div className="lookup-error__actions">
-          <button type="button" className="button button--secondary" onClick={state.retry}>
+          <button
+            type="button"
+            className="button button--secondary"
+            onClick={(event) => {
+              retryKeepingFocus(event.currentTarget, state.retry);
+            }}
+          >
             <FormattedMessage id="lookup.retry" />
           </button>
         </div>
@@ -409,7 +423,7 @@ export function RouteAdjustedPanel({
 
   return (
     <section className="card prediction" aria-labelledby={heading}>
-      <h3 className="prediction__title" id={heading}>
+      <h3 className="prediction__title" id={heading} tabIndex={-1} {...FOCUS_LANDING}>
         <FormattedMessage id="prediction.heading" />
       </h3>
       <p className="section__note">
