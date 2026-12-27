@@ -279,6 +279,34 @@ def expenses(
     }
 
 
+def _add_route_and_rating(draw: st.DrawFn, request: JsonObject) -> None:
+    """Methodology 1.1.0 inputs (§5.8), valid for this request; each is often left out."""
+    trip, vehicle = request["trip"], request["vehicle"]
+    if draw(st.booleans()):
+        trip["has_toll"] = draw(st.booleans())
+    if vehicle["consumption_basis"] == "official_rating" and draw(st.integers(0, 3)) > 0:
+        rating: JsonObject = {"cycle": draw(st.sampled_from(spec.CYCLES))}
+        if rating["cycle"] == "wltp" and draw(st.integers(0, 3)) > 0:
+            figures = consumptions(vehicle["energy_type"], vehicle["consumption"]["unit"])
+            rating["phases"] = {phase: draw(figures) for phase in spec.PHASES}
+        vehicle["official_rating"] = rating
+    if draw(st.integers(0, 2)) == 0:
+        return
+    distance = trip["distance"]
+    km = spec.distance_to_km(spec.parse_decimal(distance["value"]), distance["unit"])
+    target = km * draw(st.sampled_from([Fraction(1), Fraction(95, 100), Fraction(105, 100)]))
+    bands = draw(st.lists(st.sampled_from(spec.SPEED_BANDS), unique=True, min_size=1))
+    weights = [draw(st.integers(0, 10)) for _ in bands]
+    weights[0] += 1
+    parts = [floor_to(target * weight / sum(weights), MAX_INPUT_PLACES) for weight in weights]
+    if sum(parts) == 0 or 100 * abs(sum(parts) - km) > spec.PROFILE_TOLERANCE_PERCENT * km:
+        return  # a distance too short to split, or a rounding just outside the tolerance
+    trip["speed_profile"] = [
+        {"speed_band": band, "distance_km": draw(spelled(part))}
+        for band, part in zip(bands, parts, strict=True)
+    ]
+
+
 @st.composite
 def valid_requests(
     draw: st.DrawFn,
@@ -346,6 +374,7 @@ def valid_requests(
             ),
             "currency": advertised_currency,
         }
+    _add_route_and_rating(draw, request)
     return request
 
 
@@ -558,15 +587,19 @@ def _source_paths(request: JsonObject) -> list[Path]:
     return paths
 
 
+def _profile_rows(request: JsonObject) -> range:
+    return range(len(request["trip"].get("speed_profile", [])))
+
+
 def _object_specs(request: JsonObject) -> list[tuple[Path, tuple[str, ...], tuple[str, ...]]]:
     """(path, allowed keys, required keys) of every object in a valid request."""
     specs: list[tuple[Path, tuple[str, ...], tuple[str, ...]]] = [
         ((), spec._ROOT_KEYS, spec._ROOT_REQUIRED),
-        (("trip",), ("distance",), ("distance",)),
+        (("trip",), ("distance", "speed_profile", "has_toll"), ("distance",)),
         (("trip", "distance"), ("value", "unit", "source"), ("value", "unit", "source")),
         (
             ("vehicle",),
-            ("energy_type", "consumption", "consumption_basis"),
+            ("energy_type", "consumption", "consumption_basis", "official_rating"),
             ("energy_type", "consumption", "consumption_basis"),
         ),
         (("vehicle", "consumption"), ("value", "unit", "source"), ("value", "unit", "source")),
@@ -581,6 +614,16 @@ def _object_specs(request: JsonObject) -> list[tuple[Path, tuple[str, ...], tupl
             ("occupant_count", "cost_sharing_method"),
         ),
     ]
+    row_keys = ("speed_band", "distance_km")
+    specs += [
+        (("trip", "speed_profile", index), row_keys, row_keys) for index in _profile_rows(request)
+    ]
+    rating = request["vehicle"].get("official_rating")
+    if rating is not None:
+        path: Path = ("vehicle", "official_rating")
+        specs.append((path, ("cycle", "phases"), ("cycle",)))
+        if "phases" in rating:
+            specs.append(((*path, "phases"), spec.PHASES, spec.PHASES))
     expense_keys = ("kind", "amount", "currency", "source")
     specs += [
         (("additional_expenses", index), expense_keys, expense_keys)
@@ -605,6 +648,9 @@ def _decimal_paths(request: JsonObject) -> list[Path]:
     paths += [("additional_expenses", index, "amount") for index in range(_expense_count(request))]
     if "advertised_price" in request:
         paths.append(("advertised_price", "amount"))
+    paths += [("trip", "speed_profile", index, "distance_km") for index in _profile_rows(request)]
+    if "phases" in request["vehicle"].get("official_rating", {}):
+        paths += [("vehicle", "official_rating", "phases", phase) for phase in spec.PHASES]
     return paths
 
 
@@ -622,6 +668,12 @@ def _enum_paths(request: JsonObject) -> list[tuple[Path, tuple[str, ...]]]:
         for index in range(_expense_count(request))
     ]
     paths += [((*path, "kind"), spec.SOURCE_KINDS) for path in _source_paths(request)]
+    paths += [
+        (("trip", "speed_profile", index, "speed_band"), spec.SPEED_BANDS)
+        for index in _profile_rows(request)
+    ]
+    if "official_rating" in request["vehicle"]:
+        paths.append((("vehicle", "official_rating", "cycle"), spec.CYCLES))
     return paths
 
 
@@ -746,6 +798,8 @@ def _mutate_invalid_type(
     targets += [(path, _WRONG_FOR_OBJECT) for path, _, _ in _object_specs(ctx.original) if path]
     if "additional_expenses" in request:
         targets.append((("additional_expenses",), _WRONG_FOR_ARRAY))
+    targets.append((("trip", "speed_profile"), _WRONG_FOR_ARRAY))
+    targets.append((("trip", "has_toll"), ("true", 1, 0, None, [], {})))
     targets.append(
         (
             ("occupancy", "occupant_count"),

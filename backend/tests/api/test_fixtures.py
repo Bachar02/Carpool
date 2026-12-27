@@ -19,7 +19,7 @@ FIXTURES = evaluation_fixture_paths()
 
 
 def test_fixture_set_is_complete() -> None:
-    assert len(FIXTURES) == 54
+    assert len(FIXTURES) == 65
     assert (FIXTURE_DIR / "r01-reference-data.json").is_file()
 
 

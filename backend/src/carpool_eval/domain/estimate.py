@@ -11,8 +11,14 @@ from fractions import Fraction
 
 from carpool_eval.domain.errors import InvalidInputError
 from carpool_eval.domain.inputs import EvaluationInput
-from carpool_eval.domain.limits import CONSUMPTION_BANDS, ConsumptionBand
+from carpool_eval.domain.limits import (
+    CONSUMPTION_BANDS,
+    RATED_CYCLE_BAND,
+    ConsumptionBand,
+    ConsumptionBasis,
+)
 from carpool_eval.domain.money import Money, sum_money
+from carpool_eval.domain.real_world import TripConsumption, trip_consumption
 from carpool_eval.domain.sharing import (
     OCCUPANT_COUNT_SCENARIOS,
     CostSharingMethod,
@@ -57,7 +63,7 @@ class OccupancyScenario:
 @dataclass(frozen=True, slots=True)
 class ExactEstimate:
     distance_km: Fraction
-    consumption_canonical: Fraction
+    consumption: TripConsumption
     energy_quantity: Fraction
     energy_quantity_in_price_unit: Fraction
     unit_price: Money  # per canonical energy unit (L or kWh)
@@ -68,6 +74,11 @@ class ExactEstimate:
     contribution: ExactRange
     band: ConsumptionBand
     scenarios: tuple[OccupancyScenario, ...]
+
+    @property
+    def consumption_canonical(self) -> Fraction:
+        """The consumption the calculation uses, after any rating correction."""
+        return self.consumption.used
 
     @property
     def currency(self) -> str:
@@ -92,6 +103,29 @@ def _contribution_scenarios(
     return tuple(scenarios)
 
 
+def _trip_consumption(evaluation: EvaluationInput) -> TripConsumption:
+    unit = evaluation.consumption.unit
+    rating = evaluation.official_rating
+    if rating is not None and evaluation.consumption.basis is not ConsumptionBasis.OFFICIAL_RATING:
+        raise InvalidInputError("a rating cycle requires an official rating")
+    phases = None
+    if rating is not None and rating.phases is not None:
+        phases = {
+            phase: consumption_to_canonical(figure.value, unit)
+            for phase, figure in rating.phases.items()
+        }
+    profile = None
+    if evaluation.speed_profile is not None:
+        profile = {band: km.value for band, km in evaluation.speed_profile.items()}
+    return trip_consumption(
+        consumption_to_canonical(evaluation.consumption.value.value, unit),
+        energy_type=evaluation.energy_type,
+        cycle=None if rating is None else rating.cycle,
+        phases=phases,
+        profile=profile,
+    )
+
+
 def compute_estimate(evaluation: EvaluationInput) -> ExactEstimate:
     """Run calculation-spec §6–§8 on validated inputs.
 
@@ -107,8 +141,8 @@ def compute_estimate(evaluation: EvaluationInput) -> ExactEstimate:
         raise InvalidInputError("price unit incompatible with energy type")
 
     distance_km = distance_to_km(evaluation.distance.value.value, evaluation.distance.unit)
-    consumption_canonical = consumption_to_canonical(consumption.value.value, consumption.unit)
-    energy_quantity = distance_km * consumption_canonical / 100
+    trip = _trip_consumption(evaluation)
+    energy_quantity = distance_km * trip.used / 100
     unit_price = Money(price_to_canonical(price.amount.value, price.per_unit), price.currency)
     energy_cost_point = unit_price.times(energy_quantity)
 
@@ -116,7 +150,7 @@ def compute_estimate(evaluation: EvaluationInput) -> ExactEstimate:
         [Money(item.amount.value, item.currency) for item in evaluation.additional_expenses],
         price.currency,
     )
-    band = CONSUMPTION_BANDS[consumption.basis]
+    band = CONSUMPTION_BANDS[consumption.basis] if trip.gap_percent is None else RATED_CYCLE_BAND
     energy_cost = _band_range(energy_cost_point, band)
     trip_expenses = energy_cost.plus(additional_total)
 
@@ -126,7 +160,7 @@ def compute_estimate(evaluation: EvaluationInput) -> ExactEstimate:
 
     return ExactEstimate(
         distance_km=distance_km,
-        consumption_canonical=consumption_canonical,
+        consumption=trip,
         energy_quantity=energy_quantity,
         energy_quantity_in_price_unit=energy_in_price_unit(energy_quantity, price.per_unit),
         unit_price=unit_price,

@@ -195,6 +195,18 @@ def test_both_units_incompatible_and_consumption_range_skipped(client: TestClien
     }
 
 
+def test_phase_values_are_not_ranged_in_a_unit_that_does_not_fit(client: TestClient) -> None:
+    body = base_request()
+    body["vehicle"]["energy_type"] = "electricity"
+    body["energy_price"]["per_unit"] = "kwh"
+    body["vehicle"]["consumption_basis"] = "official_rating"
+    phases = dict.fromkeys(("low", "medium", "high", "extra_high"), "0")
+    body["vehicle"]["official_rating"] = {"cycle": "wltp", "phases": phases}
+    assert errors_of(post_json(client, body)) == {
+        ("/vehicle/consumption/unit", "unit_incompatible_with_energy_type")
+    }
+
+
 def test_price_unit_incompatible_alone_still_checks_consumption_range(client: TestClient) -> None:
     request = mutated(["energy_price", "per_unit"], "kwh")
     request["vehicle"]["consumption"]["value"] = "100.01"

@@ -44,7 +44,7 @@ Open http://127.0.0.1:5173/. Place search, routing and map tiles need internet a
 | [docs/architecture/risk-register.md](docs/architecture/risk-register.md) | Technical risks |
 | [docs/adr/](docs/adr/README.md) | Architecture decision records |
 | [docs/domain/calculation-spec.md](docs/domain/calculation-spec.md) | Formulas, rounding, edge cases, worked examples |
-| [contracts/openapi.yaml](contracts/openapi.yaml) | API contract (v1.0.0) |
+| [contracts/openapi.yaml](contracts/openapi.yaml) | API contract (v1.1.0) |
 | [contracts/fixtures/](contracts/fixtures/README.md) | Canonical worked examples |
 | [docs/engineering/testing-and-integration.md](docs/engineering/testing-and-integration.md) | Testing conventions and workflow |
 | [docs/reviews/](docs/reviews/) | Independent review findings |

@@ -1,4 +1,4 @@
-"""Independent calculation oracle for methodology 1.0.0 (Agent 5).
+"""Independent calculation oracle for methodology 1.1.0 (Agent 5).
 
 Written from ``docs/domain/calculation-spec.md`` alone, as a separate implementation of the
 specification. It MUST NOT import ``carpool_eval`` (testing doc §2): its value is that it
@@ -30,8 +30,8 @@ from typing import Any, Final
 
 type JsonObject = dict[str, Any]
 
-CONTRACT_VERSION: Final = "1.0.0"
-METHODOLOGY_VERSION: Final = "1.0.0"
+CONTRACT_VERSION: Final = "1.1.0"
+METHODOLOGY_VERSION: Final = "1.1.0"
 
 # --------------------------------------------------------------------------- constants (§4)
 MILE_KM: Final = Fraction(1_609_344, 1_000_000)
@@ -76,6 +76,15 @@ BANDS: Final[Mapping[str, Band]] = {
     "estimate": Band(20, 20, "low"),
 }
 CONFIDENCE_RANK: Final[Mapping[str, int]] = {"low": 0, "medium": 1, "high": 2}
+
+# --------------------------------------------------------------------------- official ratings (§5.8)
+CYCLES: Final = ("wltp", "epa_label")
+SPEED_BANDS: Final = ("under_30", "30_to_60", "60_to_90", "over_90")
+PHASES: Final = ("low", "medium", "high", "extra_high")  # same order as SPEED_BANDS
+WLTP_GAP_TENTHS: Final[Mapping[str, int]] = {"gasoline": 204, "diesel": 167, "electricity": 220}
+CORRECTED_BAND: Final = Band(15, 15, "medium")
+PROFILE_TOLERANCE_PERCENT: Final = 5
+SCALE_END_PERCENT: Final = 125  # the axis ends 25 % after the largest value (§10.4)
 
 # --------------------------------------------------------------------------- limits (§5.6)
 MAX_DISTANCE_KM: Final = Fraction(20_000)  # L1, 0 < d
@@ -358,6 +367,10 @@ class ParsedRequest:
     method: str
     advertised: Fraction | None
     advertised_currency: str | None
+    cycle: str | None = None
+    phases: tuple[Fraction, ...] | None = None  # in PHASES order, in the consumption unit
+    profile: Mapping[str, Fraction] | None = None  # km per speed band
+    has_toll: bool | None = None
 
 
 @dataclass
@@ -390,6 +403,12 @@ class _Draft:
     advertised: Fraction | None = None
     advertised_text: str | None = None
     advertised_currency: str | None = None
+    cycle: str | None = None
+    has_phases: bool = False
+    phases: dict[str, Fraction] | None = None
+    has_profile: bool = False
+    profile: dict[str, Fraction] | None = None
+    has_toll: bool | None = None
 
 
 _ROOT_KEYS: Final = (
@@ -523,8 +542,20 @@ class _Validator:
         return draft
 
     def _trip(self, value: object, draft: _Draft) -> None:
-        trip = self._object(value, ("trip",), ("distance",), ("distance",))
-        if trip is None or "distance" not in trip:
+        trip = self._object(
+            value, ("trip",), ("distance", "speed_profile", "has_toll"), ("distance",)
+        )
+        if trip is None:
+            return
+        if "has_toll" in trip:
+            if isinstance(trip["has_toll"], bool):
+                draft.has_toll = trip["has_toll"]
+            else:
+                self._add("/trip/has_toll", "invalid_type")
+        if "speed_profile" in trip:
+            draft.has_profile = True
+            self._speed_profile(trip["speed_profile"], draft)
+        if "distance" not in trip:
             return
         path = ("trip", "distance")
         distance = self._object(
@@ -539,11 +570,60 @@ class _Validator:
         if "source" in distance:
             self._source(distance["source"], (*path, "source"))
 
+    def _speed_profile(self, value: object, draft: _Draft) -> None:
+        root = ("trip", "speed_profile")
+        if not isinstance(value, list):
+            self._add(json_pointer(*root), "invalid_type")
+            return
+        if len(value) > len(SPEED_BANDS):
+            self._add(json_pointer(*root), "too_many_items")  # rows are not validated
+            return
+        draft.profile = {}
+        named: list[object] = []
+        for index, row_value in enumerate(value):
+            path = (*root, index)
+            keys = ("speed_band", "distance_km")
+            row = self._object(row_value, path, keys, keys)
+            if row is None:
+                continue
+            band = None
+            if "speed_band" in row:
+                band = self._enum(row["speed_band"], (*path, "speed_band"), SPEED_BANDS)
+                if band in named:  # each band at most once
+                    self._add(json_pointer(*path, "speed_band"), "unsupported_value")
+                named.append(row["speed_band"])
+            if "distance_km" in row:
+                km = self._decimal(row["distance_km"], (*path, "distance_km"))
+                if km is not None and band is not None:
+                    draft.profile[band] = km[0]
+
+    def _official_rating(self, value: object, draft: _Draft) -> None:
+        path = ("vehicle", "official_rating")
+        rating = self._object(value, path, ("cycle", "phases"), ("cycle",))
+        if rating is None:
+            return
+        if "cycle" in rating:
+            draft.cycle = self._enum(rating["cycle"], (*path, "cycle"), CYCLES)
+        if "phases" not in rating:
+            return
+        draft.has_phases = True
+        phases = self._object(rating["phases"], (*path, "phases"), PHASES, PHASES)
+        if phases is None:
+            return
+        draft.phases = {}
+        for phase in PHASES:
+            if phase in phases:
+                parsed = self._decimal(phases[phase], (*path, "phases", phase))
+                if parsed is not None:
+                    draft.phases[phase] = parsed[0]
+
     def _vehicle(self, value: object, draft: _Draft) -> None:
         keys = ("energy_type", "consumption", "consumption_basis")
-        vehicle = self._object(value, ("vehicle",), keys, keys)
+        vehicle = self._object(value, ("vehicle",), (*keys, "official_rating"), keys)
         if vehicle is None:
             return
+        if "official_rating" in vehicle:
+            self._official_rating(vehicle["official_rating"], draft)
         if "energy_type" in vehicle:
             draft.energy_type = self._enum(
                 vehicle["energy_type"], ("vehicle", "energy_type"), ENERGY_TYPES
@@ -719,11 +799,34 @@ class _Validator:
             )
             if not in_range:
                 self._add("/vehicle/consumption/value", "value_out_of_range")
+        self._phase3_rating(request, unit_ok=consumption_unit_ok)
+        if request.profile is not None:
+            km = distance_to_km(request.distance, request.distance_unit)
+            total = sum(request.profile.values(), Fraction(0))
+            if total == 0 or 100 * abs(total - km) > PROFILE_TOLERANCE_PERCENT * km:
+                self._add("/trip/speed_profile", "value_out_of_range")
         for index, expense in enumerate(request.expenses):
             if expense.currency != request.price_currency:
                 self._add(
                     json_pointer("additional_expenses", index, "currency"), "currency_mismatch"
                 )
+
+    def _phase3_rating(self, request: ParsedRequest, *, unit_ok: bool) -> None:
+        """§5.8: a cycle only describes an official rating, and only WLTP has these phases."""
+        if request.cycle is None:
+            return
+        if request.consumption_basis != "official_rating":
+            self._add("/vehicle/official_rating", "unsupported_value")
+        elif request.phases is not None and request.cycle != "wltp":
+            self._add("/vehicle/official_rating/phases", "unsupported_value")
+        elif request.phases is not None and unit_ok:
+            low, high = hard_range(request.energy_type)
+            for phase, value in zip(PHASES, request.phases, strict=True):
+                if (
+                    value == 0
+                    or not low <= consumption_to_canonical(value, request.consumption_unit) <= high
+                ):
+                    self._add(f"/vehicle/official_rating/phases/{phase}", "value_out_of_range")
 
     def validate(self, request: object) -> ParsedRequest:
         if not isinstance(request, dict):
@@ -763,6 +866,11 @@ def _complete(draft: _Draft) -> ParsedRequest:
         expenses.append(ParsedExpense(expense.kind, expense.amount, expense.currency))
     if draft.has_advertised and (draft.advertised is None or draft.advertised_currency is None):
         raise AssertionError("unreachable: advertised price passed phase 1 with a missing value")
+    phases = None
+    if draft.has_phases:
+        if draft.phases is None or len(draft.phases) != len(PHASES):
+            raise AssertionError("unreachable: phases passed phase 1 with a missing value")
+        phases = tuple(draft.phases[phase] for phase in PHASES)
     return ParsedRequest(
         distance=draft.distance,
         distance_unit=draft.distance_unit,
@@ -779,6 +887,10 @@ def _complete(draft: _Draft) -> ParsedRequest:
         method=draft.method,
         advertised=draft.advertised,
         advertised_currency=draft.advertised_currency,
+        cycle=draft.cycle,
+        phases=phases,
+        profile=draft.profile if draft.has_profile else None,
+        has_toll=draft.has_toll,
     )
 
 
@@ -845,6 +957,87 @@ def _typical_range_params(energy_type: str, unit: str) -> JsonObject:
     }
 
 
+@dataclass(frozen=True)
+class RatingOutcome:
+    """§5.8: the consumption used, and what was done to the rating to get there."""
+
+    used: Fraction
+    band: Band
+    steps: tuple[JsonObject, ...]
+    notes: tuple[JsonObject, ...]
+
+
+def _apply_rating(parsed: ParsedRequest, rated: Fraction, unit: str) -> RatingOutcome:
+    band = BANDS[parsed.consumption_basis]
+    if parsed.consumption_basis != "official_rating":
+        return RatingOutcome(rated, band, (), ())
+    understate: JsonObject = {"code": "official_rating_may_understate"}
+    if parsed.cycle is None:
+        return RatingOutcome(rated, band, (), (understate,))
+    used = rated
+    steps: list[JsonObject] = []
+    notes: list[JsonObject] = []
+    if parsed.phases is not None and parsed.profile is not None:
+        kilometres = [parsed.profile.get(name, Fraction(0)) for name in SPEED_BANDS]
+        total = sum(kilometres, Fraction(0))
+        used = Fraction(0)
+        share_params: JsonObject = {}
+        for phase, km, figure in zip(PHASES, kilometres, parsed.phases, strict=True):
+            used += km * consumption_to_canonical(figure, parsed.consumption_unit) / total
+            share_params[f"{phase}_share_percent"] = format_fixed(100 * km / total, 1)
+        steps.append(
+            {
+                "formula_id": "route_rating",
+                "params": {
+                    "rated_value": format_fixed(rated, 2),
+                    "route_value": format_fixed(used, 2),
+                    "unit": unit,
+                    **share_params,
+                },
+            }
+        )
+        notes.append({"code": "route_speed_matched"})
+    if parsed.cycle == "epa_label":
+        notes.append({"code": "rating_already_adjusted"})
+        return RatingOutcome(used, CORRECTED_BAND, tuple(steps), tuple(notes))
+    tenths = WLTP_GAP_TENTHS.get(parsed.energy_type)
+    if tenths is None:  # no published gap: the 1.0.0 treatment stays
+        return RatingOutcome(used, band, tuple(steps), (*notes, understate))
+    gap_text = format_fixed(Fraction(tenths, 10), 1)
+    adjusted = used * (1000 + tenths) / 1000
+    steps.append(
+        {
+            "formula_id": "real_world_adjustment",
+            "params": {
+                "cycle": parsed.cycle,
+                "input_value": format_fixed(used, 2),
+                "gap_percent": gap_text,
+                "adjusted_value": format_fixed(adjusted, 2),
+                "unit": unit,
+            },
+        }
+    )
+    notes.append({"code": "real_world_gap_applied", "params": {"gap_percent": gap_text}})
+    return RatingOutcome(adjusted, CORRECTED_BAND, tuple(steps), tuple(notes))
+
+
+def _comparison_scale(advertised: Fraction, presented: PresentedValues) -> JsonObject | None:
+    """§10.4 drawing positions; ``None`` when there is nothing to draw."""
+    largest = max(advertised, presented.high)
+    if largest == 0:
+        return None
+
+    def position(value: Fraction) -> str:
+        return format_fixed(100 * 100 * value / (SCALE_END_PERCENT * largest), 1)
+
+    return {
+        "low_percent": position(presented.low),
+        "point_percent": position(presented.point),
+        "high_percent": position(presented.high),
+        "advertised_percent": position(advertised),
+    }
+
+
 def evaluate(
     request: object, *, evaluated_at: dt.datetime, minor_units: Mapping[str, int]
 ) -> OracleResult:
@@ -867,7 +1060,6 @@ def _evaluate_valid(
     liquid = is_liquid(parsed.energy_type)
     canonical_consumption_unit = "l_per_100km" if liquid else "kwh_per_100km"
     canonical_energy_unit = "l" if liquid else "kwh"
-    band = BANDS[parsed.consumption_basis]
 
     def money(value: Fraction) -> str:
         return format_fixed(value, minor)
@@ -877,7 +1069,10 @@ def _evaluate_valid(
 
     # §6 core calculation, exact.
     distance_km = distance_to_km(parsed.distance, parsed.distance_unit)
-    consumption = consumption_to_canonical(parsed.consumption, parsed.consumption_unit)
+    rated = consumption_to_canonical(parsed.consumption, parsed.consumption_unit)
+    rating = _apply_rating(parsed, rated, canonical_consumption_unit)
+    consumption = rating.used
+    band = rating.band
     energy_quantity = distance_km * consumption / 100
     unit_price = price_to_canonical(parsed.price, parsed.price_unit)
     energy_cost = energy_quantity * unit_price
@@ -938,10 +1133,11 @@ def _evaluate_valid(
             "params": {
                 "input_value": consumption_in["value"],
                 "input_unit": parsed.consumption_unit,
-                "canonical_value": quantity(consumption),
+                "canonical_value": quantity(rated),
                 "canonical_unit": canonical_consumption_unit,
             },
         },
+        *rating.steps,
         {
             "formula_id": "energy_quantity",
             "params": {
@@ -1067,12 +1263,15 @@ def _evaluate_valid(
                 "currency": currency,
             },
         }
+        scale = _comparison_scale(parsed.advertised, presented_contribution)
+        if scale is not None:
+            comparison["scale"] = scale
 
     # §5.2 plausibility and §11.1 confidence.
     typical_low, typical_high = typical_range(parsed.energy_type)
-    outside_typical = not typical_low <= consumption <= typical_high
+    outside_typical = not typical_low <= rated <= typical_high  # the figure as entered (§5.2)
     official_below_typical = (
-        liquid and parsed.consumption_basis == "official_rating" and consumption < typical_low
+        liquid and parsed.consumption_basis == "official_rating" and rated < typical_low
     )
     capped_outside_typical = outside_typical and not official_below_typical
     evaluation_date = instant.date()
@@ -1090,6 +1289,12 @@ def _evaluate_valid(
         factors.append("energy_price_stale")
         if CONFIDENCE_RANK[level] > CONFIDENCE_RANK["medium"]:
             level = "medium"
+    toll_missing = parsed.has_toll is True and all(
+        expense.kind != "toll" for expense in parsed.expenses
+    )
+    if toll_missing:
+        factors.append("toll_not_included")
+        level = "low"
 
     # §11.2 codes, each list in table order.
     assumptions: list[JsonObject] = [
@@ -1105,8 +1310,7 @@ def _evaluate_valid(
         assumptions.append({"code": "energy_price_date_unknown"})
     assumptions.append({"code": "consumption_constant_conditions"})
     assumptions.append({"code": "consumption_band", "params": dict(band_params)})
-    if parsed.consumption_basis == "official_rating":
-        assumptions.append({"code": "official_rating_may_understate"})
+    assumptions += rating.notes
     if not liquid:
         assumptions.append({"code": "ev_charging_losses_may_be_excluded"})
 
@@ -1148,6 +1352,8 @@ def _evaluate_valid(
         )
     if parsed.price == 0:
         warnings.append({"code": "energy_price_zero"})
+    if toll_missing:
+        warnings.append({"code": "toll_on_route_not_included"})
 
     inputs_used: JsonObject = {
         "distance": distance_in,
@@ -1164,6 +1370,11 @@ def _evaluate_valid(
     }
     if advertised_in is not None:
         inputs_used["advertised_price"] = advertised_in
+    if "official_rating" in request["vehicle"]:
+        inputs_used["official_rating"] = request["vehicle"]["official_rating"]
+    for key in ("speed_profile", "has_toll"):
+        if key in request["trip"]:
+            inputs_used[key] = request["trip"][key]
 
     body: JsonObject = {
         "contract_version": CONTRACT_VERSION,

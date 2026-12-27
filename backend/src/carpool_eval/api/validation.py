@@ -34,11 +34,19 @@ from carpool_eval.domain.inputs import (
     ExpenseInput,
     ExpenseKind,
     OccupancyInput,
+    OfficialRatingInput,
 )
 from carpool_eval.domain.limits import MAX_ADDITIONAL_EXPENSES, ConsumptionBasis
 from carpool_eval.domain.numbers import is_decimal_string, parse_decimal
+from carpool_eval.domain.real_world import OfficialCycle, RatingPhase, SpeedBand
 from carpool_eval.domain.sharing import CostSharingMethod
-from carpool_eval.domain.units import ConsumptionUnit, DistanceUnit, EnergyType, EnergyUnit
+from carpool_eval.domain.units import (
+    ConsumptionUnit,
+    DistanceUnit,
+    EnergyType,
+    EnergyUnit,
+    distance_to_km,
+)
 from carpool_eval.domain.validation import ValidationCode
 
 Code = ValidationCode
@@ -59,6 +67,8 @@ _PYDANTIC_TYPE_TO_CODE: Final = {
 ``model_type``, ``list_type``…) is a type mismatch and maps to ``invalid_type``."""
 
 EXPENSES_KEY: Final = "additional_expenses"
+PROFILE_PATH: Final = ("trip", "speed_profile")
+RATING_PATH: Final = ("vehicle", "official_rating")
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +191,25 @@ def _expense_count(raw: Mapping[str, object]) -> int:
     return len(expenses) if isinstance(expenses, list) else 0
 
 
+def _check_speed_profile_items(raw: Mapping[str, object], errors: _ErrorSet) -> bool:
+    """Structural rules Pydantic cannot place: too many rows, and a band given twice. Returns
+    True when there are too many rows (they are then not validated)."""
+    profile = _get(raw, PROFILE_PATH)
+    if not isinstance(profile, list):
+        return False
+    if len(profile) > len(SpeedBand):
+        errors.add(PROFILE_PATH, Code.TOO_MANY_ITEMS)
+        return True
+    seen: set[object] = set()
+    for index in range(len(profile)):
+        band = _get(raw, (*PROFILE_PATH, index, "speed_band"))
+        if isinstance(band, str) and band in seen:
+            errors.add((*PROFILE_PATH, index, "speed_band"), Code.UNSUPPORTED_VALUE)
+        elif isinstance(band, str):
+            seen.add(band)
+    return False
+
+
 def _map_pydantic_error(error: ErrorDetails) -> tuple[JsonPath, ValidationCode]:
     path: JsonPath = tuple(error["loc"])
     code = _PYDANTIC_TYPE_TO_CODE.get(error["type"], Code.INVALID_TYPE)
@@ -197,6 +226,11 @@ def _phase_one(
     if too_many:
         errors.add((EXPENSES_KEY,), Code.TOO_MANY_ITEMS)
         payload[EXPENSES_KEY] = []  # §5.4: items are not validated after too_many_items
+
+    if _check_speed_profile_items(raw, errors):
+        trip = raw["trip"]
+        assert isinstance(trip, dict)  # noqa: S101 - narrowed by _check_speed_profile_items
+        payload["trip"] = {**trip, "speed_profile": []}
 
     model: EvaluationRequest | None = None
     try:
@@ -288,6 +322,8 @@ def _phase_two(
 def _to_domain(model: EvaluationRequest) -> EvaluationInput:
     price = model.energy_price
     advertised = model.advertised_price
+    rating = model.vehicle.official_rating
+    profile = model.trip.speed_profile
     return EvaluationInput(
         distance=DistanceInput(
             DecimalValue.parse(model.trip.distance.value), DistanceUnit(model.trip.distance.unit)
@@ -316,7 +352,46 @@ def _to_domain(model: EvaluationRequest) -> EvaluationInput:
         advertised_price=None
         if advertised is None
         else AdvertisedPriceInput(DecimalValue.parse(advertised.amount), advertised.currency),
+        official_rating=None
+        if rating is None
+        else OfficialRatingInput(
+            OfficialCycle(rating.cycle),
+            None
+            if rating.phases is None
+            else {
+                phase: DecimalValue.parse(getattr(rating.phases, phase.value))
+                for phase in RatingPhase
+            },
+        ),
+        speed_profile=None
+        if profile is None
+        else {SpeedBand(row.speed_band): DecimalValue.parse(row.distance_km) for row in profile},
+        has_toll=model.trip.has_toll,
     )
+
+
+def _check_rating(evaluation: EvaluationInput, errors: _ErrorSet, *, unit_ok: bool) -> None:
+    rating = evaluation.official_rating
+    if rating is None:
+        return
+    basis_code = rules.check_rating_basis(evaluation.consumption.basis)
+    if basis_code is not None:
+        errors.add(RATING_PATH, basis_code)
+        return
+    if rating.phases is None:
+        return
+    cycle_code = rules.check_phases_cycle(rating.cycle)
+    if cycle_code is not None:
+        errors.add((*RATING_PATH, "phases"), cycle_code)
+        return
+    for phase, figure in rating.phases.items():
+        if not unit_ok:
+            break
+        code = rules.check_consumption_value(
+            figure.value, evaluation.consumption.unit, evaluation.energy_type
+        )
+        if code is not None:
+            errors.add((*RATING_PATH, "phases", phase.value), code)
 
 
 def _phase_three(evaluation: EvaluationInput, errors: _ErrorSet) -> None:
@@ -334,6 +409,14 @@ def _phase_three(evaluation: EvaluationInput, errors: _ErrorSet) -> None:
         )
         if value_code is not None:
             errors.add(("vehicle", "consumption", "value"), value_code)
+    _check_rating(evaluation, errors, unit_ok=unit_code is None)
+    if evaluation.speed_profile is not None:
+        profile_code = rules.check_speed_profile(
+            {band: km.value for band, km in evaluation.speed_profile.items()},
+            distance_to_km(evaluation.distance.value.value, evaluation.distance.unit),
+        )
+        if profile_code is not None:
+            errors.add(PROFILE_PATH, profile_code)
     for index, expense in enumerate(evaluation.additional_expenses):
         currency_code = rules.check_expense_currency(
             expense.currency, evaluation.energy_price.currency

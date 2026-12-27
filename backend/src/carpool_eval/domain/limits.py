@@ -1,4 +1,4 @@
-"""Methodology v1 constants: the limits register and approved bands (calculation-spec §5.6).
+"""Methodology v1.1 constants: the limits register and approved bands (calculation-spec §5.6).
 
 This module is the single definition of every numerical limit (L1–L14). Validation and
 ``GET /v1/reference`` import these constants and never redefine them. L13 (decimal syntax) is
@@ -17,7 +17,7 @@ from typing import Final
 
 from carpool_eval.domain.units import EnergyCarrier
 
-METHODOLOGY_VERSION: Final = "1.0.0"
+METHODOLOGY_VERSION: Final = "1.1.0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,3 +101,8 @@ CONSUMPTION_BANDS: Final = {
     ConsumptionBasis.OFFICIAL_RATING: ConsumptionBand(10, 20, ConfidenceLevel.MEDIUM),
     ConsumptionBasis.ESTIMATE: ConsumptionBand(20, 20, ConfidenceLevel.LOW),
 }
+
+# An official rating whose test cycle is known and whose real-world gap is already applied
+# (or not needed): the estimate is centred, so the band is symmetric (§5.8). It covers every
+# manufacturer average in COM(2024) 122 (petrol +10 to +32 %, diesel +15 to +27 %).
+RATED_CYCLE_BAND: Final = ConsumptionBand(15, 15, ConfidenceLevel.MEDIUM)

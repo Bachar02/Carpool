@@ -7,6 +7,7 @@ them. ``inputs_used`` echoes the accepted request strings exactly as sent.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import asdict
 from typing import Any, Final
 
 from pydantic import BaseModel
@@ -20,7 +21,7 @@ from carpool_eval.domain.reference import ReferenceData
 
 type JsonObject = dict[str, Any]
 
-CONTRACT_VERSION: Final = "1.0.0"
+CONTRACT_VERSION: Final = "1.1.0"
 """``info.version`` of ``contracts/openapi.yaml`` (calculation-spec §14)."""
 
 
@@ -65,7 +66,7 @@ def _comparison(comparison: Comparison, currency: str) -> JsonObject:
             and comparison.position is not None
             and comparison.difference_from_point is not None
         ):
-            return {
+            body: JsonObject = {
                 "status": comparison.status.value,
                 "advertised_price": {
                     "amount": advertised.amount.text,
@@ -77,6 +78,9 @@ def _comparison(comparison: Comparison, currency: str) -> JsonObject:
                     "currency": currency,
                 },
             }
+            if comparison.scale is not None:
+                body["scale"] = asdict(comparison.scale)
+            return body
         case _:
             raise AssertionError("unreachable: inconsistent comparison")
 
@@ -100,6 +104,12 @@ def evaluation_body(request: EvaluationRequest, result: Evaluation) -> JsonObjec
     }
     if request.advertised_price is not None:
         inputs_used["advertised_price"] = _echo(request.advertised_price)
+    if request.vehicle.official_rating is not None:
+        inputs_used["official_rating"] = _echo(request.vehicle.official_rating)
+    if request.trip.speed_profile is not None:
+        inputs_used["speed_profile"] = [_echo(row) for row in request.trip.speed_profile]
+    if request.trip.has_toll is not None:
+        inputs_used["has_toll"] = request.trip.has_toll
 
     return {
         "contract_version": CONTRACT_VERSION,

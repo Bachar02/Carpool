@@ -59,7 +59,7 @@ def test_fixture_inventory_is_complete() -> None:
     assert len(ids) == EXPECTED_EVALUATION_FIXTURE_COUNT
     assert len(set(ids)) == len(ids), "duplicate fixture ids"
     assert set(ids) == EXPECTED_EVALUATION_FIXTURE_IDS
-    # 54 evaluation fixtures + R01, and nothing else in the directory.
+    # 65 evaluation fixtures + R01, and nothing else in the directory.
     assert len(all_fixture_files()) == EXPECTED_EVALUATION_FIXTURE_COUNT + 1
     assert reference_fixture()["id"] == REFERENCE_FIXTURE_ID
 
@@ -67,7 +67,7 @@ def test_fixture_inventory_is_complete() -> None:
 def test_fixture_status_split_matches_readme() -> None:
     statuses = {fixture.fixture_id: fixture.expected_status for fixture in FIXTURES}
     unprocessable = {fid for fid, status in statuses.items() if status == 422}
-    assert unprocessable == {"E4", "E6"} | {f"X{n:02d}" for n in range(1, 24)}
+    assert unprocessable == {"E4", "E6"} | {f"X{n:02d}" for n in range(1, 30)}
     assert all(status in {200, 422} for status in statuses.values())
 
 

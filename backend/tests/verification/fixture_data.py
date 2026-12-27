@@ -20,11 +20,11 @@ FIXTURES_DIR: Final = REPOSITORY_ROOT / "contracts" / "fixtures" / "evaluations"
 OPENAPI_PATH: Final = REPOSITORY_ROOT / "contracts" / "openapi.yaml"
 ISO4217_PATH: Final = REPOSITORY_ROOT / "backend" / "data" / "iso4217.csv"  # Agent 4
 
-# Expected inventory (fixtures README): E01-E31 and X01-X23 are evaluation fixtures; R01 is the
+# Expected inventory (fixtures README): E01-E36 and X01-X29 are evaluation fixtures; R01 is the
 # reference-data fixture. A deleted or renamed fixture must fail the suite.
-EXPECTED_EVALUATION_FIXTURE_COUNT: Final = 54
+EXPECTED_EVALUATION_FIXTURE_COUNT: Final = 65
 EXPECTED_EVALUATION_FIXTURE_IDS: Final = frozenset(
-    {f"E{number}" for number in range(1, 32)} | {f"X{number:02d}" for number in range(1, 24)}
+    {f"E{number}" for number in range(1, 37)} | {f"X{number:02d}" for number in range(1, 30)}
 )
 REFERENCE_FIXTURE_ID: Final = "R01"
 

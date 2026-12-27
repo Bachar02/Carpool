@@ -31,7 +31,7 @@ def _walk(node: object) -> list[tuple[str, Any]]:
 def test_contract_version_is_1_0_0() -> None:
     document = openapi_document()
     assert document["openapi"] == "3.1.0"
-    assert document["info"]["version"] == "1.0.0"
+    assert document["info"]["version"] == "1.1.0"
 
 
 def test_every_ref_resolves() -> None:

@@ -21,14 +21,19 @@ from carpool_eval.domain.money import Money
 from carpool_eval.domain.numbers import format_integer
 from carpool_eval.domain.presentation import (
     ComparisonPosition,
+    ComparisonScale,
     ComparisonStatus,
     PresentedRange,
     compare_with_presented,
     format_canonical_price,
     format_money_detail,
+    format_percent,
     format_quantity,
+    format_share,
     present_range,
+    price_scale,
 )
+from carpool_eval.domain.real_world import RatingPhase, TripConsumption
 from carpool_eval.domain.units import (
     CanonicalConsumptionUnit,
     CanonicalEnergyUnit,
@@ -85,6 +90,7 @@ class Comparison:
     advertised_price: AdvertisedPriceInput | None = None
     position: ComparisonPosition | None = None
     difference_from_point: str | None = None
+    scale: ComparisonScale | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +112,45 @@ def format_evaluated_at(moment: datetime) -> str:
     if moment.microsecond != 0:
         raise InvalidInputError("evaluated_at must be truncated to whole seconds")
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _rating_steps(
+    trip: TripConsumption, unit: CanonicalConsumptionUnit, evaluation: EvaluationInput
+) -> tuple[Step, ...]:
+    """The corrections that were applied, in order; empty when the figure is used as given."""
+    steps: list[Step] = []
+    base = trip.rated
+    if trip.route is not None:
+        base = trip.route.consumption
+        shares = {
+            f"{phase.value}_share_percent": format_share(trip.route.shares[phase])
+            for phase in RatingPhase
+        }
+        steps.append(
+            Step(
+                "route_rating",
+                {
+                    "rated_value": format_quantity(trip.rated),
+                    "route_value": format_quantity(base),
+                    "unit": unit.value,
+                    **shares,
+                },
+            )
+        )
+    if trip.gap_percent and evaluation.official_rating is not None:
+        steps.append(
+            Step(
+                "real_world_adjustment",
+                {
+                    "cycle": evaluation.official_rating.cycle.value,
+                    "input_value": format_quantity(base),
+                    "gap_percent": format_percent(trip.gap_percent),
+                    "adjusted_value": format_quantity(trip.used),
+                    "unit": unit.value,
+                },
+            )
+        )
+    return tuple(steps)
 
 
 def _detail(
@@ -140,10 +185,11 @@ def _detail(
             {
                 "input_value": evaluation.consumption.value.text,
                 "input_unit": evaluation.consumption.unit.value,
-                "canonical_value": consumption,
+                "canonical_value": format_quantity(exact.consumption.rated),
                 "canonical_unit": consumption_unit.value,
             },
         ),
+        *_rating_steps(exact.consumption, consumption_unit, evaluation),
         Step(
             "energy_quantity",
             {
@@ -264,6 +310,7 @@ def _compare(
         advertised_price=advertised,
         position=compare_with_presented(advertised_money, presented_contribution),
         difference_from_point=format_money_detail(difference.amount, minor_units),
+        scale=price_scale(advertised_money.amount, presented_contribution),
     )
 
 
@@ -278,7 +325,8 @@ def evaluate(
     comparison = _compare(evaluation.advertised_price, exact, presented.contribution, minor_units)
     explanations = explain(
         evaluation,
-        consumption_canonical=exact.consumption_canonical,
+        consumption=exact.consumption,
+        band=exact.band,
         divisor=exact.divisor,
         comparison_status=comparison.status,
         estimate_currency=exact.currency,

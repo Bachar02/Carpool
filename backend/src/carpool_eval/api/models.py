@@ -105,6 +105,8 @@ ConsumptionBasisValue = Literal["measured", "official_rating", "estimate"]
 CostSharingMethodValue = Literal["equal_including_driver", "equal_passengers_only"]
 ExpenseKindValue = Literal["toll", "parking", "ferry", "other"]
 SourceKindValue = Literal["user_entered", "provider"]
+OfficialCycleValue = Literal["wltp", "epa_label"]
+SpeedBandValue = Literal["under_30", "30_to_60", "60_to_90", "over_90"]
 
 
 class StrictModel(BaseModel):
@@ -158,14 +160,35 @@ class AdvertisedPriceInput(StrictModel):
     currency: CurrencyCode
 
 
+class SpeedProfileItem(StrictModel):
+    speed_band: SpeedBandValue
+    distance_km: DecimalString
+
+
 class Trip(StrictModel):
     distance: DistanceInput
+    # The 4-item limit and repeated bands are checked in ``api/validation.py``.
+    speed_profile: Annotated[list[SpeedProfileItem] | None, BeforeValidator(_reject_null)] = None
+    has_toll: Annotated[bool | None, BeforeValidator(_reject_null)] = None
+
+
+class RatingPhases(StrictModel):
+    low: DecimalString
+    medium: DecimalString
+    high: DecimalString
+    extra_high: DecimalString
+
+
+class OfficialRating(StrictModel):
+    cycle: OfficialCycleValue
+    phases: Annotated[RatingPhases | None, BeforeValidator(_reject_null)] = None
 
 
 class Vehicle(StrictModel):
     energy_type: EnergyTypeValue
     consumption: ConsumptionInput
     consumption_basis: ConsumptionBasisValue
+    official_rating: Annotated[OfficialRating | None, BeforeValidator(_reject_null)] = None
 
 
 class EvaluationRequest(StrictModel):
