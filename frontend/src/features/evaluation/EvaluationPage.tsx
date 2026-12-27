@@ -21,16 +21,19 @@ import {
   type FieldKey,
   type MappedErrors,
 } from './form/fields';
-import { createInitialFormState, type FormState } from './form/formState';
-import { clearReferencePrice, type ProviderSource } from './form/formState';
-import { HowItWorks } from './HowItWorks';
+import {
+  NO_ROUTE_FACTS,
+  clearReferencePrice,
+  createInitialFormState,
+  routeFields,
+  type FormState,
+} from './form/formState';
+import { Coverage } from './Coverage';
+import { ExampleEstimate } from './ExampleEstimate';
 import type { TripContext } from './results/JourneySection';
 import { ResultsView } from './results/ResultsPanel';
 import { JourneySearch, NO_PLACE, type Journey } from '../journey/JourneySearch';
 import { RouteStep } from '../journey/RouteStep';
-import { planPrediction, type PredictionPlan } from '../prediction/plan';
-import { RouteAdjustedPanel } from '../prediction/RouteAdjustedPanel';
-import { useRouteAdjusted, type RouteAdjustedState } from '../prediction/useRouteAdjusted';
 import { useLookup } from '../lookup/useLookup';
 import { NO_VEHICLE, type VehicleSelection } from '../vehicle/VehiclePicker';
 import { ReferenceError, ReferenceSkeleton, ResultsSkeleton, SubmissionAlert } from './states';
@@ -52,8 +55,6 @@ interface ShownResult {
   /** Serialized inputs at submit time; any difference marks the result as outdated. */
   snapshot: string;
   context: TripContext;
-  /** What to ask the prediction service about this submission. */
-  prediction: PredictionPlan;
 }
 
 /** A new object per request, so that repeated requests for the same target still run. */
@@ -93,7 +94,6 @@ export function EvaluationPage({
   const [vehicle, setVehicle] = useState<VehicleSelection>(NO_VEHICLE);
   const summaryRef = useRef<HTMLDivElement>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
-  const routeAdjusted = useRouteAdjusted(lookups, apiRef, shown?.prediction);
 
   // Load the reference data (and create the API) on start and on every retry.
   useEffect(() => {
@@ -138,19 +138,15 @@ export function EvaluationPage({
   const routeList = routes.status === 'ok' ? routes.data.routes : [];
   const route = routeList.find((candidate) => candidate.id === routeId) ?? routeList[0];
 
-  /** The selected route's distance, copied as the exact string, with its provenance. */
-  const routeDistance =
+  /** The selected route's distance, speeds and tolls, copied as they came. */
+  const routeInput =
     routes.status === 'ok' && route !== undefined
-      ? {
-          distanceValue: route.distance.value,
-          distanceUnit: route.distance.unit,
-          distanceSource: { kind: 'provider', ...routes.data.provenance } satisfies ProviderSource,
-        }
-      : { distanceValue: '', distanceUnit: 'km' as const, distanceSource: undefined };
+      ? routeFields(route, routes.data.provenance)
+      : { distanceValue: '', distanceUnit: 'km' as const, ...NO_ROUTE_FACTS };
 
-  /** What is sent: the typed form, with the route's distance unless entered manually. */
+  /** What is sent: the typed form, with the route's figures unless entered manually. */
   const effective: FormState | null =
-    form === null ? null : manual ? form : { ...form, ...routeDistance };
+    form === null ? null : manual ? form : { ...form, ...routeInput };
   const usesRoute = effective?.distanceSource !== undefined;
   const context: TripContext = {
     route: usesRoute ? route : undefined,
@@ -168,7 +164,7 @@ export function EvaluationPage({
   const startManual = () => {
     // Start from the route's figure, if any: still the provider's until edited.
     if (!manual && route !== undefined) {
-      setForm((current) => (current === null ? current : { ...current, ...routeDistance }));
+      setForm((current) => (current === null ? current : { ...current, ...routeInput }));
     }
     setManual(true);
     setStarted(true);
@@ -189,7 +185,7 @@ export function EvaluationPage({
       const distance =
         current.distanceSource === undefined
           ? current
-          : { ...current, distanceValue: '', distanceSource: undefined };
+          : { ...current, distanceValue: '', ...NO_ROUTE_FACTS };
       return next.origin.place?.country_code === journey.origin.place?.country_code
         ? distance
         : clearReferencePrice(distance);
@@ -259,17 +255,11 @@ export function EvaluationPage({
     setErrors(NO_ERRORS);
     setSubmitting(true);
     const snapshot = snapshotOf(effective, context);
-    const prediction = planPrediction({
-      request: built.request,
-      route: manual ? undefined : context.route,
-      vehicle,
-      form: effective,
-    });
     const outcome = await api.evaluate(built.request);
     setSubmitting(false);
     switch (outcome.kind) {
       case 'ok':
-        setShown({ result: outcome.result, origin: outcome.origin, snapshot, context, prediction });
+        setShown({ result: outcome.result, origin: outcome.origin, snapshot, context });
         setFocusRequest({ target: 'results' });
         break;
       case 'validation_failed':
@@ -301,138 +291,138 @@ export function EvaluationPage({
       />
     );
   } else if (!started) {
-    details = <HowItWorks />;
+    details = null;
   } else if (reference.status === 'loading' || form === null || effective === null) {
     details = <ReferenceSkeleton />;
   } else {
-    const outdated = shown !== null && shown.snapshot !== snapshotOf(effective, context);
     details = (
-      <>
-        <div className="card card--form">
-          <h2 className="card__title">
-            <FormattedMessage id="form.heading" />
-          </h2>
-          <EvaluationForm
-            reference={reference.data}
-            form={form}
-            onEdit={onEdit}
-            errors={errors}
-            errorSummaryRef={summaryRef}
-            onSubmit={() => {
-              void submit();
-            }}
-            submitting={submitting}
-            hasResult={shown !== null}
-            lookups={lookups}
-            trip={{
-              manual,
-              route,
-              onManual: startManual,
-              onDistanceChange: (patch) => {
-                onEdit(
-                  (current) => ({ ...current, ...patch, distanceSource: undefined }),
-                  ['distanceValue', 'distanceUnit'],
-                );
-              },
-            }}
-            country={from?.country_code}
-            vehicle={vehicle}
-            onVehicle={setVehicle}
-            status={
-              failure === null ? null : (
-                <SubmissionAlert
-                  failure={failure}
-                  onRetry={() => {
-                    void submit();
-                  }}
-                />
-              )
-            }
-          />
-        </div>
-        <section
-          className="results-region"
-          aria-labelledby="results-region-label"
-          aria-busy={submitting}
-        >
-          <span className="visually-hidden" id="results-region-label">
-            <FormattedMessage id="results.region" />
-          </span>
-          <div className={`results-panel${shown === null && !submitting ? '' : ' card'}`}>
-            {/* Always mounted: screen readers announce changes inside an existing live region. */}
-            <p className="results__progress" role="status">
-              {submitting ? (
-                <>
-                  <span className="spinner" aria-hidden="true" />
-                  <FormattedMessage id="results.updating" />
-                </>
-              ) : (
-                <PredictionAnnouncement state={routeAdjusted} />
-              )}
-            </p>
-            {shown === null ? (
-              submitting ? (
-                <ResultsSkeleton />
-              ) : null
-            ) : (
-              <ResultsView
-                result={shown.result}
-                origin={shown.origin}
-                context={shown.context}
-                outdated={outdated}
-                headingRef={resultsHeadingRef}
-                routeAdjusted={<RouteAdjustedPanel plan={shown.prediction} state={routeAdjusted} />}
+      <section className="panel" aria-labelledby="form-heading">
+        <h2 className="panel__title" id="form-heading">
+          <FormattedMessage id="form.heading" />
+        </h2>
+        <EvaluationForm
+          reference={reference.data}
+          form={form}
+          onEdit={onEdit}
+          errors={errors}
+          errorSummaryRef={summaryRef}
+          onSubmit={() => {
+            void submit();
+          }}
+          submitting={submitting}
+          hasResult={shown !== null}
+          lookups={lookups}
+          trip={{
+            manual,
+            route,
+            onManual: startManual,
+            onDistanceChange: (patch) => {
+              onEdit(
+                (current) => ({ ...current, ...patch, ...NO_ROUTE_FACTS }),
+                ['distanceValue', 'distanceUnit'],
+              );
+            },
+          }}
+          country={from?.country_code}
+          vehicle={vehicle}
+          onVehicle={setVehicle}
+          status={
+            failure === null ? null : (
+              <SubmissionAlert
+                failure={failure}
+                onRetry={() => {
+                  void submit();
+                }}
               />
-            )}
-          </div>
-        </section>
-      </>
+            )
+          }
+        />
+      </section>
     );
   }
+  const outdated =
+    shown !== null && effective !== null && shown.snapshot !== snapshotOf(effective, context);
 
   return (
-    <AppShell
-      versions={versions}
-      started={started}
-      search={
-        <JourneySearch
-          api={lookups}
-          journey={journey}
-          onChange={onJourney}
-          onManual={startManual}
-        />
-      }
-    >
-      <RouteStep
-        routes={routes}
-        selected={route}
-        manual={manual}
-        onSelect={(id) => {
-          setRouteId(id);
-          setManual(false);
-        }}
-        onManual={startManual}
-      />
-      {details}
+    <AppShell versions={versions}>
+      <div className={`page${started ? ' page--started' : ''}`}>
+        <div className="planner">
+          <div className="planner__intro">
+            <h1 className="planner__title">
+              <FormattedMessage id="app.tagline" />
+            </h1>
+            <p className="planner__lead">
+              <FormattedMessage id="app.description" />
+            </p>
+          </div>
+          <JourneySearch
+            api={lookups}
+            journey={journey}
+            onChange={onJourney}
+            onManual={startManual}
+          />
+        </div>
+        <div className="page__main">
+          <RouteStep
+            routes={routes}
+            selected={route}
+            manual={manual}
+            onSelect={(id) => {
+              setRouteId(id);
+              setManual(false);
+            }}
+            onManual={startManual}
+          />
+          {details}
+          {started ? null : <Coverage />}
+        </div>
+        {started ? (
+          <section
+            className="page__aside"
+            aria-labelledby="results-region-label"
+            aria-busy={submitting}
+          >
+            <span className="visually-hidden" id="results-region-label">
+              <FormattedMessage id="results.region" />
+            </span>
+            <div className="panel statement">
+              {/* Always mounted: screen readers announce changes inside an existing live region. */}
+              <p className="results__progress" role="status">
+                {submitting ? (
+                  <>
+                    <span className="spinner" aria-hidden="true" />
+                    <FormattedMessage id="results.updating" />
+                  </>
+                ) : null}
+              </p>
+              {shown === null ? (
+                submitting ? (
+                  <ResultsSkeleton />
+                ) : (
+                  <div className="statement__empty">
+                    <p className="statement__empty-title">
+                      <FormattedMessage id="results.empty" />
+                    </p>
+                    <Coverage />
+                  </div>
+                )
+              ) : (
+                <ResultsView
+                  result={shown.result}
+                  origin={shown.origin}
+                  context={shown.context}
+                  outdated={outdated}
+                  headingRef={resultsHeadingRef}
+                />
+              )}
+            </div>
+          </section>
+        ) : (
+          <div className="page__aside">
+            <ExampleEstimate />
+          </div>
+        )}
+      </div>
     </AppShell>
-  );
-}
-
-/**
- * Announces the arrival of the route-adjusted estimate (or that there is none) through the
- * always-mounted results status region; the panel itself appears later than the main result.
- */
-function PredictionAnnouncement({ state }: { state: RouteAdjustedState }) {
-  if (state.status !== 'ok') return null;
-  return (
-    <span className="visually-hidden">
-      <FormattedMessage
-        id={
-          state.data.prediction.status === 'predicted'
-            ? 'prediction.announce.ready'
-            : 'prediction.announce.unavailable'
-        }
-      />
-    </span>
   );
 }

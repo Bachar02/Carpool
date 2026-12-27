@@ -6,7 +6,7 @@ import { Value } from './presentation/useFormat';
 
 export function ReferenceSkeleton() {
   return (
-    <div className="card card--form skeleton-group" aria-busy="true">
+    <div className="panel skeleton-group" aria-busy="true">
       <p className="visually-hidden" role="status">
         <FormattedMessage id="reference.loading" />
       </p>
@@ -54,8 +54,7 @@ export function ReferenceError({
       break;
   }
   return (
-    <div className="card state-card" role="alert">
-      <span className="state-card__icon" aria-hidden="true" />
+    <div className="panel state-card" role="alert">
       <h2 className="state-card__title">
         <FormattedMessage id="reference.error.title" />
       </h2>

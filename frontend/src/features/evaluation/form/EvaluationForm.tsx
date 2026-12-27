@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type SyntheticEvent, type ReactNode, type Ref } from 'react';
+import { useId, useMemo, type SyntheticEvent, type ReactNode, type Ref } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type {
   ConsumptionBasis,
@@ -9,33 +9,27 @@ import type {
   EnergyUnit,
   ExpenseKind,
   FieldError,
+  OfficialCycle,
   ReferenceData,
 } from '../../../api/types';
 import type { LookupApi, Route } from '../../../api/lookups';
 import { FOCUS_LANDING } from '../../lookup/LookupStatus';
 import { PriceSuggestions } from '../../price/PriceSuggestions';
 import { VehiclePicker, type VehicleSelection } from '../../vehicle/VehiclePicker';
-import { RouteFacts } from '../../journey/RouteFacts';
-import { createCurrencyNamer } from '../../../format';
+import { createCurrencyNamer, formatApproxKm } from '../../../format';
 import { updateThenFocus } from '../../../ui/dom';
 import {
   BASIS_MESSAGES,
   CONSUMPTION_UNIT_MESSAGES,
+  CYCLE_MESSAGES,
   DISTANCE_UNIT_MESSAGES,
   ENERGY_TYPE_MESSAGES,
   ENERGY_UNIT_PER_MESSAGES,
   EXPENSE_KIND_MESSAGES,
   METHOD_MESSAGES,
 } from '../presentation/messageIds';
-import { useFormat } from '../presentation/useFormat';
-import {
-  ChoiceGroup,
-  InlineError,
-  OptionalTag,
-  SelectField,
-  TextField,
-  type SelectOption,
-} from './controls';
+import { Value, useFormat } from '../presentation/useFormat';
+import { ChoiceGroup, InlineError, SelectField, TextField, type SelectOption } from './controls';
 import { ErrorSummary } from './ErrorSummary';
 import { fieldDomId, fieldErrorDomId, type FieldKey, type MappedErrors } from './fields';
 import {
@@ -43,6 +37,7 @@ import {
   EXPENSE_KINDS,
   EXPENSE_ROW_NUMBERS,
   OCCUPANT_OPTIONS,
+  OFFICIAL_CYCLES,
   applyPriceReference,
   applyVariant,
   clearVariant,
@@ -82,14 +77,24 @@ export interface EvaluationFormProps {
   onVehicle: (vehicle: VehicleSelection) => void;
 }
 
-function SectionHeading({ id, step, title }: { id: string; step: string; title: string }) {
+/**
+ * Currency codes to offer, always including the one in use: a select whose value is missing from
+ * its options would show another currency than the one that is sent.
+ */
+function withCurrent(reference: ReferenceData, current: string): string[] {
+  const codes = reference.currencies.map(({ code }) => code);
+  return current === '' || codes.includes(current) ? codes : [current, ...codes];
+}
+
+/** A titled group of fields: the title sits beside the fields when there is room. */
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <h3 className="form-section__title" id={id} tabIndex={-1} {...FOCUS_LANDING}>
-      <span className="form-section__step" aria-hidden="true">
-        {step}
-      </span>
-      <FormattedMessage id={title} />
-    </h3>
+    <section className="form-section" aria-labelledby={id}>
+      <h3 className="form-section__title" id={id} tabIndex={-1} {...FOCUS_LANDING}>
+        <FormattedMessage id={title} />
+      </h3>
+      <div className="form-section__fields">{children}</div>
+    </section>
   );
 }
 
@@ -136,16 +141,13 @@ export function EvaluationForm({
   };
   const err = shownErrors.byField;
 
-  const expenseErrorsPresent = Object.keys(err).some(
-    (key) => key === 'expenses' || key.startsWith('expense.'),
-  );
-  const [expensesOpen, setExpensesOpen] = useState(false);
   const { variant } = vehicle;
   const vehicleErrors =
     err.energyType !== undefined ||
     err.consumptionValue !== undefined ||
     err.consumptionUnit !== undefined ||
-    err.consumptionBasis !== undefined;
+    err.consumptionBasis !== undefined ||
+    err.officialCycle !== undefined;
   // The figures are shown when the user must or wants to give them.
   const showFigures =
     lookups === null ||
@@ -153,11 +155,12 @@ export function EvaluationForm({
     vehicle.override ||
     vehicleErrors ||
     (variant !== null && (variant.consumption === undefined || variant.energy_type === undefined));
-  const showExpenses = expensesOpen || expenseErrorsPresent;
+  const routeHasToll = !trip.manual && trip.route?.has_toll === true;
+  const hasToll = form.expenses.some((row) => row.kind === 'toll');
 
   const currencyOptions: SelectOption[] = useMemo(() => {
     const name = createCurrencyNamer(intl.locale);
-    return reference.currencies.map(({ code }) => {
+    return withCurrent(reference, form.priceCurrency).map((code) => {
       const display = name(code);
       return {
         value: code,
@@ -167,7 +170,7 @@ export function EvaluationForm({
             : intl.formatMessage({ id: 'form.currency.option' }, { code, name: display }),
       };
     });
-  }, [reference.currencies, intl]);
+  }, [reference, form.priceCurrency, intl]);
 
   const { consumptionUnits, priceUnits } = energyTypeOptions(reference, form.energyType);
   const selectedOccupancy = OCCUPANT_OPTIONS.find(
@@ -188,7 +191,9 @@ export function EvaluationForm({
     };
   /** Any edit of a vehicle figure makes the consumption user-entered. */
   const setFigure =
-    <K extends 'consumptionValue' | 'consumptionUnit' | 'consumptionBasis'>(key: K) =>
+    <K extends 'consumptionValue' | 'consumptionUnit' | 'consumptionBasis' | 'officialCycle'>(
+      key: K,
+    ) =>
     (value: FormState[K]) => {
       // Keep the fields open while the user is typing, even once a server error clears.
       if (!vehicle.override) onVehicle({ ...vehicle, override: true });
@@ -196,10 +201,12 @@ export function EvaluationForm({
         (current) => ({
           ...current,
           [key]: value,
+          // The vehicle's speed phases describe its own rating, not the user's figure.
           consumptionSource: undefined,
+          officialPhases: undefined,
           consumptionCleared: false,
         }),
-        [key],
+        [key, 'officialCycle'],
       );
     };
   const setPrice = <K extends 'priceAmount' | 'priceCurrency' | 'pricePerUnit' | 'observedOn'>(
@@ -217,9 +224,8 @@ export function EvaluationForm({
         <FormattedMessage id="form.intro" />
       </p>
 
-      {/* 1. Distance: from the route, or typed by the user */}
-      <section className="form-section" aria-labelledby={`${ids}-trip`}>
-        <SectionHeading id={`${ids}-trip`} step="1" title="form.section.trip" />
+      {/* Distance: from the route, or typed by the user */}
+      <Section id={`${ids}-trip`} title="form.section.trip">
         {trip.manual ? (
           <TextField
             fieldKey="distanceValue"
@@ -262,12 +268,16 @@ export function EvaluationForm({
                 <FormattedMessage id="form.distance.noRoute" />
               </p>
             ) : (
-              <>
-                <RouteFacts route={trip.route} />
-                <p className="field__hint">
-                  <FormattedMessage id="form.distance.fromRoute" />
-                </p>
-              </>
+              <p>
+                <FormattedMessage
+                  id="form.distance.fromRoute"
+                  values={{
+                    distance: (
+                      <Value>{formatApproxKm(trip.route.distance.value, intl.locale)}</Value>
+                    ),
+                  }}
+                />
+              </p>
             )}
             <InlineError fieldKey="distanceValue" error={err.distanceValue} />
             <button type="button" className="link-button" onClick={trip.onManual}>
@@ -275,11 +285,10 @@ export function EvaluationForm({
             </button>
           </div>
         )}
-      </section>
+      </Section>
 
-      {/* 2. Vehicle */}
-      <section className="form-section" aria-labelledby={`${ids}-vehicle`}>
-        <SectionHeading id={`${ids}-vehicle`} step="2" title="form.section.vehicle" />
+      {/* Vehicle */}
+      <Section id={`${ids}-vehicle`} title="form.section.vehicle">
         {lookups === null ? null : (
           <VehiclePicker
             api={lookups}
@@ -400,13 +409,36 @@ export function EvaluationForm({
               onChange={setFigure('consumptionBasis')}
               error={err.consumptionBasis}
             />
+            {form.consumptionBasis === 'official_rating' ? (
+              <div className="field">
+                <SelectField
+                  fieldKey="officialCycle"
+                  label={<FormattedMessage id="field.officialCycle" />}
+                  value={form.officialCycle ?? ''}
+                  options={[
+                    { value: '', label: t('cycle.unknown') },
+                    ...OFFICIAL_CYCLES.map((cycle) => ({
+                      value: cycle,
+                      label: t(CYCLE_MESSAGES[cycle]),
+                    })),
+                  ]}
+                  onChange={(value) => {
+                    setFigure('officialCycle')(value === '' ? null : (value as OfficialCycle));
+                  }}
+                  error={err.officialCycle}
+                />
+                <InlineError fieldKey="officialCycle" error={err.officialCycle} />
+                <p className="field__hint">
+                  <FormattedMessage id="form.cycle.hint" />
+                </p>
+              </div>
+            ) : null}
           </>
         ) : null}
-      </section>
+      </Section>
 
-      {/* 3. Energy price */}
-      <section className="form-section" aria-labelledby={`${ids}-price`}>
-        <SectionHeading id={`${ids}-price`} step="3" title="form.section.price" />
+      {/* Energy price */}
+      <Section id={`${ids}-price`} title="form.section.price">
         {lookups === null ? null : (
           <PriceSuggestions
             api={lookups}
@@ -487,11 +519,10 @@ export function EvaluationForm({
           hint={<FormattedMessage id="form.observedOn.hint" />}
           className="field--date"
         />
-      </section>
+      </Section>
 
-      {/* 4. Occupancy */}
-      <section className="form-section" aria-labelledby={`${ids}-occupancy`}>
-        <SectionHeading id={`${ids}-occupancy`} step="4" title="form.section.occupancy" />
+      {/* Occupancy */}
+      <Section id={`${ids}-occupancy`} title="form.section.occupancy">
         <ChoiceGroup<OccupantCount>
           fieldKey="occupantCount"
           name={`${ids}-occupants`}
@@ -535,7 +566,7 @@ export function EvaluationForm({
             help: <FormattedMessage id={METHOD_MESSAGES[method].help} />,
             badge:
               method === reference.defaults.cost_sharing_method ? (
-                <span className="badge badge--subtle">
+                <span className="tag">
                   <FormattedMessage id="form.method.default" />
                 </span>
               ) : undefined,
@@ -543,28 +574,30 @@ export function EvaluationForm({
           onChange={set('costSharingMethod', 'costSharingMethod')}
           error={err.costSharingMethod}
         />
-      </section>
+      </Section>
 
-      {/* 5. Other trip expenses (optional, collapsible) */}
-      <section className="form-section" aria-labelledby={`${ids}-expenses`}>
-        <SectionHeading id={`${ids}-expenses`} step="5" title="form.section.expenses" />
-        <button
-          type="button"
-          className="disclosure"
-          aria-expanded={showExpenses}
-          aria-controls={`${ids}-expenses-panel`}
-          onClick={() => {
-            setExpensesOpen(!showExpenses);
-          }}
-        >
-          <span className="disclosure__label">
-            <FormattedMessage id="form.expenses.summary" />
-            <OptionalTag />
-          </span>
-          <span className="disclosure__meta">
-            <FormattedMessage id="form.expenses.count" values={{ count: form.expenses.length }} />
-          </span>
-        </button>
+      {/* Other trip expenses (optional, collapsible) */}
+      <Section id={`${ids}-expenses`} title="form.section.expenses">
+        <p className="field__hint">
+          <FormattedMessage
+            id="form.expenses.intro"
+            values={{
+              currency:
+                form.priceCurrency === '' ? (
+                  t('form.currency.notChosen')
+                ) : (
+                  <bdi>{form.priceCurrency}</bdi>
+                ),
+            }}
+          />
+        </p>
+        {routeHasToll && !hasToll ? (
+          <div className="callout callout--warning">
+            <p>
+              <FormattedMessage id="form.expenses.routeHasToll" />
+            </p>
+          </div>
+        ) : null}
         <div role="status">
           {form.expensesCleared ? (
             <p className="callout callout--warning">
@@ -572,157 +605,136 @@ export function EvaluationForm({
             </p>
           ) : null}
         </div>
-        {showExpenses ? (
-          <div className="expenses" id={`${ids}-expenses-panel`}>
-            <p className="field__hint">
-              <FormattedMessage
-                id="form.expenses.intro"
-                values={{
-                  currency:
-                    form.priceCurrency === '' ? (
-                      t('form.currency.notChosen')
-                    ) : (
-                      <bdi>{form.priceCurrency}</bdi>
-                    ),
-                }}
-              />
-            </p>
-            <p className="callout callout--info">
-              <FormattedMessage id="form.expenses.notFuel" />
-            </p>
-            <InlineError fieldKey="expenses" error={err.expenses} />
-            <ol
-              className="expenses__list"
-              id={fieldDomId('expenses')}
-              tabIndex={-1}
-              aria-describedby={
-                err.expenses === undefined ? undefined : fieldErrorDomId('expenses')
-              }
-            >
-              {form.expenses.map((row, index) => {
-                const position = String(index);
-                const number = EXPENSE_ROW_NUMBERS[index];
-                const kindKey: FieldKey = `expense.${position}.kind`;
-                const amountKey: FieldKey = `expense.${position}.amount`;
-                const updateRow = (patch: Partial<typeof row>, touched: FieldKey) => {
+        <InlineError fieldKey="expenses" error={err.expenses} />
+        <ol
+          className="expenses__list"
+          hidden={form.expenses.length === 0 && err.expenses === undefined}
+          id={fieldDomId('expenses')}
+          tabIndex={-1}
+          aria-describedby={err.expenses === undefined ? undefined : fieldErrorDomId('expenses')}
+        >
+          {form.expenses.map((row, index) => {
+            const position = String(index);
+            const number = EXPENSE_ROW_NUMBERS[index];
+            const kindKey: FieldKey = `expense.${position}.kind`;
+            const amountKey: FieldKey = `expense.${position}.amount`;
+            const updateRow = (patch: Partial<typeof row>, touched: FieldKey) => {
+              onEdit(
+                (current) => ({
+                  ...current,
+                  expensesCleared: false,
+                  expenses: current.expenses.map((item) =>
+                    item.id === row.id ? { ...item, ...patch } : item,
+                  ),
+                }),
+                [touched],
+              );
+            };
+            return (
+              <li className="expense-row" key={row.id}>
+                <p className="expense-row__title">
+                  {number === undefined ? (
+                    <FormattedMessage id="form.expenses.rowUnnumbered" />
+                  ) : (
+                    <FormattedMessage id="form.expenses.row" values={{ number }} />
+                  )}
+                </p>
+                <div className="expense-row__fields">
+                  <SelectField
+                    fieldKey={kindKey}
+                    label={<FormattedMessage id="form.expenses.kind" />}
+                    value={row.kind}
+                    options={EXPENSE_KINDS.map((kind) => ({
+                      value: kind,
+                      label: t(EXPENSE_KIND_MESSAGES[kind]),
+                    }))}
+                    onChange={(value) => {
+                      updateRow({ kind: value as ExpenseKind }, kindKey);
+                    }}
+                    error={err[kindKey]}
+                  />
+                  <TextField
+                    fieldKey={amountKey}
+                    label={<FormattedMessage id="form.expenses.amount" />}
+                    value={row.amount}
+                    onChange={(value) => {
+                      updateRow({ amount: value }, amountKey);
+                    }}
+                    error={err[amountKey]}
+                    secondaryErrors={[{ fieldKey: kindKey, error: err[kindKey] }]}
+                    decimal
+                    prefix={<bdi>{form.priceCurrency}</bdi>}
+                  />
+                  <button
+                    type="button"
+                    className="button button--ghost expense-row__remove"
+                    aria-label={
+                      number === undefined
+                        ? t('form.expenses.remove')
+                        : intl.formatMessage({ id: 'form.expenses.removeLabel' }, { number })
+                    }
+                    onClick={() => {
+                      // The row and its button go: continue from "Add an expense".
+                      updateThenFocus(() => {
+                        onEdit(
+                          (current) => ({
+                            ...current,
+                            expensesCleared: false,
+                            expenses: current.expenses.filter((item) => item.id !== row.id),
+                          }),
+                          // Row indices shift: drop every expense error.
+                          Object.keys(err).filter(
+                            (key): key is FieldKey =>
+                              key === 'expenses' || key.startsWith('expense.'),
+                          ),
+                        );
+                      }, `${ids}-expenses-add`);
+                    }}
+                  >
+                    <FormattedMessage id="form.expenses.remove" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        {atExpenseLimit ? (
+          <p className="field__hint">
+            <FormattedMessage
+              id="form.expenses.limit"
+              values={{ max: fmt.decimal(String(maxExpenses)) }}
+            />
+          </p>
+        ) : (
+          <button
+            type="button"
+            id={`${ids}-expenses-add`}
+            className="button button--secondary"
+            onClick={() => {
+              // Continue in the new row (this button is gone once the limit is reached).
+              updateThenFocus(
+                () => {
                   onEdit(
                     (current) => ({
                       ...current,
-                      expensesCleared: false,
-                      expenses: current.expenses.map((item) =>
-                        item.id === row.id ? { ...item, ...patch } : item,
-                      ),
+                      expenses: [...current.expenses, newExpenseRow()],
                     }),
-                    [touched],
+                    ['expenses'],
                   );
-                };
-                return (
-                  <li className="expense-row" key={row.id}>
-                    <p className="expense-row__title">
-                      {number === undefined ? (
-                        <FormattedMessage id="form.expenses.rowUnnumbered" />
-                      ) : (
-                        <FormattedMessage id="form.expenses.row" values={{ number }} />
-                      )}
-                    </p>
-                    <div className="expense-row__fields">
-                      <SelectField
-                        fieldKey={kindKey}
-                        label={<FormattedMessage id="form.expenses.kind" />}
-                        value={row.kind}
-                        options={EXPENSE_KINDS.map((kind) => ({
-                          value: kind,
-                          label: t(EXPENSE_KIND_MESSAGES[kind]),
-                        }))}
-                        onChange={(value) => {
-                          updateRow({ kind: value as ExpenseKind }, kindKey);
-                        }}
-                        error={err[kindKey]}
-                      />
-                      <TextField
-                        fieldKey={amountKey}
-                        label={<FormattedMessage id="form.expenses.amount" />}
-                        value={row.amount}
-                        onChange={(value) => {
-                          updateRow({ amount: value }, amountKey);
-                        }}
-                        error={err[amountKey]}
-                        secondaryErrors={[{ fieldKey: kindKey, error: err[kindKey] }]}
-                        decimal
-                        prefix={<bdi>{form.priceCurrency}</bdi>}
-                      />
-                      <button
-                        type="button"
-                        className="button button--ghost expense-row__remove"
-                        aria-label={
-                          number === undefined
-                            ? t('form.expenses.remove')
-                            : intl.formatMessage({ id: 'form.expenses.removeLabel' }, { number })
-                        }
-                        onClick={() => {
-                          // The row and its button go: continue from "Add an expense".
-                          updateThenFocus(() => {
-                            onEdit(
-                              (current) => ({
-                                ...current,
-                                expensesCleared: false,
-                                expenses: current.expenses.filter((item) => item.id !== row.id),
-                              }),
-                              // Row indices shift: drop every expense error.
-                              Object.keys(err).filter(
-                                (key): key is FieldKey =>
-                                  key === 'expenses' || key.startsWith('expense.'),
-                              ),
-                            );
-                          }, `${ids}-expenses-add`);
-                        }}
-                      >
-                        <FormattedMessage id="form.expenses.remove" />
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-            {atExpenseLimit ? (
-              <p className="field__hint">
-                <FormattedMessage
-                  id="form.expenses.limit"
-                  values={{ max: fmt.decimal(String(maxExpenses)) }}
-                />
-              </p>
-            ) : (
-              <button
-                type="button"
-                id={`${ids}-expenses-add`}
-                className="button button--secondary"
-                onClick={() => {
-                  // Continue in the new row (this button is gone once the limit is reached).
-                  updateThenFocus(
-                    () => {
-                      setExpensesOpen(true);
-                      onEdit(
-                        (current) => ({
-                          ...current,
-                          expenses: [...current.expenses, newExpenseRow()],
-                        }),
-                        ['expenses'],
-                      );
-                    },
-                    fieldDomId(`expense.${String(form.expenses.length)}.kind`),
-                  );
-                }}
-              >
-                <FormattedMessage id="form.expenses.add" />
-              </button>
-            )}
-          </div>
-        ) : null}
-      </section>
+                },
+                fieldDomId(`expense.${String(form.expenses.length)}.kind`),
+              );
+            }}
+          >
+            <FormattedMessage
+              id={hasToll || !routeHasToll ? 'form.expenses.add' : 'form.expenses.addToll'}
+            />
+          </button>
+        )}
+      </Section>
 
-      {/* 6. Advertised price (optional) */}
-      <section className="form-section" aria-labelledby={`${ids}-advertised`}>
-        <SectionHeading id={`${ids}-advertised`} step="6" title="form.section.advertised" />
+      {/* Advertised price (optional) */}
+      <Section id={`${ids}-advertised`} title="form.section.advertised">
         <TextField
           fieldKey="advertisedAmount"
           optional
@@ -741,7 +753,10 @@ export function EvaluationForm({
               value={effectiveAdvertisedCurrency(form)}
               options={[
                 { value: '', label: t('form.currency.chooseShort') },
-                ...reference.currencies.map(({ code }) => ({ value: code, label: code })),
+                ...withCurrent(reference, effectiveAdvertisedCurrency(form)).map((code) => ({
+                  value: code,
+                  label: code,
+                })),
               ]}
               onChange={set('advertisedCurrency', 'advertisedCurrency')}
               error={err.advertisedCurrency}
@@ -749,7 +764,7 @@ export function EvaluationForm({
             />
           }
         />
-      </section>
+      </Section>
 
       <div className="form-actions">
         {status}

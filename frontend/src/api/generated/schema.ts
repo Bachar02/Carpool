@@ -174,14 +174,49 @@ export interface components {
             amount: components["schemas"]["DecimalString"];
             currency: components["schemas"]["CurrencyCode"];
         };
+        /**
+         * @description Modelled road speed in km/h; each band includes its lower bound.
+         * @enum {string}
+         */
+        SpeedBand: "under_30" | "30_to_60" | "60_to_90" | "over_90";
+        /**
+         * @description The route's distance per speed band, each band at most once. The total must be within 5 % of the
+         *     trip distance. Used only together with `official_rating.phases` (calculation-spec §5.8).
+         */
+        SpeedProfile: {
+            speed_band: components["schemas"]["SpeedBand"];
+            distance_km: components["schemas"]["DecimalString"];
+        }[];
+        /**
+         * @description The test procedure behind an official rating. Accepted only with consumption_basis
+         *     `official_rating`. With `wltp`, the published average gap to real use is added.
+         */
+        OfficialRating: {
+            /** @enum {string} */
+            cycle: "wltp" | "epa_label";
+            /** @description WLTP consumption per speed phase, in the unit of `consumption` (`wltp` only). */
+            phases?: {
+                low: components["schemas"]["DecimalString"];
+                medium: components["schemas"]["DecimalString"];
+                high: components["schemas"]["DecimalString"];
+                extra_high: components["schemas"]["DecimalString"];
+            };
+        };
         EvaluationRequest: {
             trip: {
                 distance: components["schemas"]["DistanceInput"];
+                speed_profile?: components["schemas"]["SpeedProfile"];
+                /**
+                 * @description Whether the route uses a toll road, when the route provider says so. If true and no `toll`
+                 *     expense is sent, the result warns that the total is incomplete and confidence is low.
+                 */
+                has_toll?: boolean;
             };
             vehicle: {
                 energy_type: components["schemas"]["EnergyType"];
                 consumption: components["schemas"]["ConsumptionInput"];
                 consumption_basis: components["schemas"]["ConsumptionBasis"];
+                official_rating?: components["schemas"]["OfficialRating"];
             };
             energy_price: components["schemas"]["EnergyPriceInput"];
             /** @default [] */
@@ -190,9 +225,9 @@ export interface components {
             advertised_price?: components["schemas"]["AdvertisedPriceInput"];
         };
         EvaluationResult: {
-            /** @example 1.0.0 */
+            /** @example 1.1.0 */
             contract_version: string;
-            /** @example 1.0.0 */
+            /** @example 1.1.0 */
             methodology_version: string;
             /**
              * Format: date-time
@@ -225,6 +260,9 @@ export interface components {
                 cost_sharing_divisor: number;
             };
             advertised_price?: components["schemas"]["AdvertisedPriceInput"];
+            official_rating?: components["schemas"]["OfficialRating"];
+            speed_profile?: components["schemas"]["SpeedProfile"];
+            has_toll?: boolean;
         };
         /**
          * @description Detail values for transparency (calculation-spec §9.1): money at currency minor units, quantities at
@@ -236,6 +274,7 @@ export interface components {
                 /** @constant */
                 unit: "km";
             };
+            /** @description The consumption used, after any correction of the official rating. */
             consumption_canonical: {
                 value: components["schemas"]["DecimalString"];
                 unit: components["schemas"]["CanonicalConsumptionUnit"];
@@ -257,18 +296,11 @@ export interface components {
             additional_expenses_total: components["schemas"]["Money"];
             trip_expenses: components["schemas"]["Money"];
             suggested_contribution_per_passenger: components["schemas"]["Money"];
-            /** @description All nine steps, always in calculation-spec §6 order. */
-            steps: [
-                components["schemas"]["StepDistanceToKm"],
-                components["schemas"]["StepConsumptionToCanonical"],
-                components["schemas"]["StepEnergyQuantity"],
-                components["schemas"]["StepEnergyPriceToCanonical"],
-                components["schemas"]["StepEnergyCost"],
-                components["schemas"]["StepAdditionalExpensesTotal"],
-                components["schemas"]["StepTripExpenses"],
-                components["schemas"]["StepContributionPerPassenger"],
-                components["schemas"]["StepConsumptionBand"]
-            ];
+            /**
+             * @description In calculation-spec §6 order. Nine steps are always present; `route_rating` and
+             *     `real_world_adjustment` appear after `consumption_to_canonical` only when applied.
+             */
+            steps: (components["schemas"]["StepDistanceToKm"] | components["schemas"]["StepConsumptionToCanonical"] | components["schemas"]["StepRouteRating"] | components["schemas"]["StepRealWorldAdjustment"] | components["schemas"]["StepEnergyQuantity"] | components["schemas"]["StepEnergyPriceToCanonical"] | components["schemas"]["StepEnergyCost"] | components["schemas"]["StepAdditionalExpensesTotal"] | components["schemas"]["StepTripExpenses"] | components["schemas"]["StepContributionPerPassenger"] | components["schemas"]["StepConsumptionBand"])[];
         };
         StepDistanceToKm: {
             /** @constant */
@@ -287,6 +319,31 @@ export interface components {
                 input_unit: components["schemas"]["ConsumptionUnit"];
                 canonical_value: components["schemas"]["DecimalString"];
                 canonical_unit: components["schemas"]["CanonicalConsumptionUnit"];
+            };
+        };
+        StepRouteRating: {
+            /** @constant */
+            formula_id: "route_rating";
+            params: {
+                rated_value: components["schemas"]["DecimalString"];
+                route_value: components["schemas"]["DecimalString"];
+                unit: components["schemas"]["CanonicalConsumptionUnit"];
+                low_share_percent: components["schemas"]["DecimalString"];
+                medium_share_percent: components["schemas"]["DecimalString"];
+                high_share_percent: components["schemas"]["DecimalString"];
+                extra_high_share_percent: components["schemas"]["DecimalString"];
+            };
+        };
+        StepRealWorldAdjustment: {
+            /** @constant */
+            formula_id: "real_world_adjustment";
+            params: {
+                /** @enum {string} */
+                cycle: "wltp" | "epa_label";
+                input_value: components["schemas"]["DecimalString"];
+                gap_percent: components["schemas"]["DecimalString"];
+                adjusted_value: components["schemas"]["DecimalString"];
+                unit: components["schemas"]["CanonicalConsumptionUnit"];
             };
         };
         StepEnergyQuantity: {
@@ -406,6 +463,16 @@ export interface components {
             position?: "below_range" | "within_range" | "above_range";
             /** @description Detail-only (calculation-spec §10.2). advertised − exact contribution; never the headline. */
             difference_from_point?: components["schemas"]["SignedMoney"];
+            /**
+             * @description Positions on one axis from 0 to 100 % for drawing the comparison (calculation-spec §10.4).
+             *     Left out when the range and the advertised price are all zero.
+             */
+            scale?: {
+                low_percent: components["schemas"]["DecimalString"];
+                point_percent: components["schemas"]["DecimalString"];
+                high_percent: components["schemas"]["DecimalString"];
+                advertised_percent: components["schemas"]["DecimalString"];
+            };
         } & ({
             /** @constant */
             status: "compared";
@@ -423,7 +490,7 @@ export interface components {
              */
             level: "high" | "medium" | "low";
             /** @description Base factor first, then caps in calculation-spec §11.1 order. */
-            factors: ("consumption_measured" | "consumption_official_rating" | "consumption_estimate" | "consumption_outside_typical_range" | "energy_price_stale")[];
+            factors: ("consumption_measured" | "consumption_official_rating" | "consumption_estimate" | "consumption_outside_typical_range" | "energy_price_stale" | "toll_not_included")[];
         };
         NoteWithoutParams: {
             code: string;
@@ -441,8 +508,14 @@ export interface components {
             params: components["schemas"]["BandParams"];
         } | (components["schemas"]["NoteWithoutParams"] & {
             /** @enum {unknown} */
-            code?: "advertised_price_per_passenger" | "distance_as_provided" | "energy_price_as_provided" | "energy_price_date_unknown" | "consumption_constant_conditions" | "official_rating_may_understate" | "ev_charging_losses_may_be_excluded";
-        });
+            code?: "advertised_price_per_passenger" | "distance_as_provided" | "energy_price_as_provided" | "energy_price_date_unknown" | "consumption_constant_conditions" | "official_rating_may_understate" | "route_speed_matched" | "rating_already_adjusted" | "ev_charging_losses_may_be_excluded";
+        }) | {
+            /** @constant */
+            code: "real_world_gap_applied";
+            params: {
+                gap_percent: components["schemas"]["DecimalString"];
+            };
+        };
         LimitationNote: {
             /** @constant */
             code: "no_currency_conversion";
@@ -472,7 +545,7 @@ export interface components {
             };
         } | (components["schemas"]["NoteWithoutParams"] & {
             /** @enum {unknown} */
-            code?: "energy_price_zero";
+            code?: "energy_price_zero" | "toll_on_route_not_included";
         });
         /** @description Typical range in the user's input consumption unit (min < max, exactly 2 dp, rounded inward). */
         TypicalRangeParams: {

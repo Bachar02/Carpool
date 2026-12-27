@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { LocaleRoot } from './i18n/LocaleRoot';
 import { initialLocale, rememberLocale } from './i18n/preference';
+import './fonts';
 import './styles.css';
 
 function storage(): Storage | null {

@@ -75,7 +75,9 @@ describe.each(LOCALES)('keyboard and focus, %s', (locale: Locale) => {
     await pickJourney(locale);
     await pickVehicle(locale);
     await finishAndSubmit(locale);
-    expect(document.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toHaveLength(0);
+    expect(
+      document.querySelectorAll('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])'),
+    ).toHaveLength(0);
     const stops = tabSequence();
     const order = [
       screen.getByRole('combobox', { name: t('language.label') }),
@@ -165,11 +167,10 @@ describe.each(LOCALES)('keyboard and focus, %s', (locale: Locale) => {
     fireEvent.change(byId(fieldDomId('consumptionValue')), { target: { value: '6' } });
     press(screen.getByRole('button', { name: t('vehicle.restore') }));
     expect(document.activeElement).not.toBe(document.body);
-    press(screen.getByRole('button', { name: new RegExp(t('form.expenses.summary')) }));
-    press(screen.getByRole('button', { name: t('form.expenses.add') }));
+    press(screen.getByRole('button', { name: t('form.expenses.addToll') }));
     expect(byId(fieldDomId('expense.0.kind'))).toHaveFocus();
     press(screen.getByRole('button', { name: t('form.expenses.removeLabel', { number: '1' }) }));
-    expect(screen.getByRole('button', { name: t('form.expenses.add') })).toHaveFocus();
+    expect(screen.getByRole('button', { name: t('form.expenses.addToll') })).toHaveFocus();
     press(screen.getByRole('button', { name: t('vehicle.manual.enter') }));
     expect(byId(fieldDomId('consumptionValue'))).toHaveFocus();
     press(screen.getByRole('button', { name: t('vehicle.search.instead') }));
@@ -188,10 +189,7 @@ describe.each(LOCALES)('keyboard and focus, %s', (locale: Locale) => {
       };
       return fn;
     })();
-    mountApp(
-      locale,
-      richLookups({ routes, search: () => Promise.resolve(down()) }),
-    );
+    mountApp(locale, richLookups({ routes, search: () => Promise.resolve(down()) }));
     await pickPlace(locale, 'journey.from', 'Alpha');
     await pickPlace(locale, 'journey.to', 'Beta');
     const routeRetry = await screen.findByRole('button', { name: t('lookup.retry') }, WAIT);

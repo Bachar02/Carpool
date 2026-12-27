@@ -2,7 +2,6 @@
 // API stays the only authority for calculations. Place names and coordinates go in POST bodies
 // only, and nothing is written to browser storage (ADR-0005, ADR-0010).
 import type { components, paths } from './generated/lookups';
-import type { components as predictionComponents } from './generated/predictions';
 
 type Schemas = components['schemas'];
 export type Place = Schemas['Place'];
@@ -15,8 +14,6 @@ export type Variant = Schemas['Variant'];
 export type Powertrain = Variant['powertrain'];
 export type PriceReference = Schemas['PriceReference'];
 
-export type PredictionRequest = predictionComponents['schemas']['PredictionRequest'];
-export type PredictionResponse = predictionComponents['schemas']['PredictionResponse'];
 export type VehicleSearchData =
   paths['/v1/vehicles/search']['get']['responses']['200']['content']['application/json'];
 export type PlacesData =
@@ -66,11 +63,6 @@ export interface LookupApi {
     query: string,
     signal: AbortSignal,
   ): Promise<LookupOutcome<VehicleSearchData>>;
-  /** Route-adjusted consumption (contracts/predictions.openapi.yaml). Carries no places. */
-  predictConsumption(
-    request: PredictionRequest,
-    signal: AbortSignal,
-  ): Promise<LookupOutcome<PredictionResponse>>;
 }
 
 export const LOOKUP_TIMEOUT_MS = 20_000;
@@ -189,7 +181,5 @@ export function createHttpLookupApi(options: HttpLookupApiOptions = {}): LookupA
       get<PricesData>('/api/v1/energy-prices', { country, energy_type: energyType }, signal),
     searchVehicles: (market, query, signal) =>
       get<VehicleSearchData>('/api/v1/vehicles/search', { market, q: query }, signal),
-    predictConsumption: (request, signal) =>
-      post<PredictionResponse>('/api/v1/predictions', request, signal),
   };
 }

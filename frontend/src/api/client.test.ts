@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHttpEvaluationApi, EVALUATIONS_PATH, REFERENCE_PATH } from './client';
 import type { EvaluationRequest } from './types';
+import { referenceData, resultOf } from '../test/fixtures';
 
 const request = {
   trip: { distance: { value: '350', unit: 'km', source: { kind: 'user_entered' } } },
@@ -18,7 +19,7 @@ const request = {
   occupancy: { occupant_count: 3, cost_sharing_method: 'equal_including_driver' },
 } satisfies EvaluationRequest;
 
-const resultBody = { contract_version: '1.0.0', currency: 'EUR' };
+const resultBody = resultOf('E1');
 
 function jsonResponse(status: number, body: unknown, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': contentType } });
@@ -65,6 +66,20 @@ describe('createHttpEvaluationApi.evaluate', () => {
   it('maps 200 to ok', async () => {
     const { api } = apiWith(jsonResponse(200, resultBody));
     expect(await api.evaluate(request)).toEqual({ kind: 'ok', origin: 'http', result: resultBody });
+  });
+
+  it.each([
+    ['an empty object', {}],
+    ['another service', { status: 'ok' }],
+    ['a missing part', { ...resultBody, comparison: undefined }],
+    ['a list that is not one', { ...resultBody, warnings: {} }],
+  ])('does not show %s as a result', async (_name, body) => {
+    const { api } = apiWith(jsonResponse(200, body));
+    expect(await api.evaluate(request)).toEqual({ kind: 'unexpected_response', status: 200 });
+    expect(await apiWith(jsonResponse(200, body)).api.getReference()).toEqual({
+      kind: 'unexpected_response',
+      status: 200,
+    });
   });
 
   it('maps 422 validation_failed problem+json to validation_failed', async () => {
@@ -226,7 +241,7 @@ describe('createHttpEvaluationApi.evaluate', () => {
 
 describe('createHttpEvaluationApi.getReference', () => {
   it('GETs the same-origin reference path and maps 200 to ok', async () => {
-    const data = { contract_version: '1.0.0' };
+    const data = referenceData();
     const { api, fetchFn } = apiWith(jsonResponse(200, data));
     expect(await api.getReference()).toEqual({ kind: 'ok', origin: 'http', data });
     const [url, init] = fetchFn.mock.calls[0] ?? [];

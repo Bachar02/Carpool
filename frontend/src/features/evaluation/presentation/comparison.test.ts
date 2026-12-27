@@ -35,7 +35,7 @@ describe('comparisonPresentation (presentation rule, not a calculation)', () => 
       },
     });
     expect(context.presentation).not.toHaveProperty('position');
-    expect(context.showOfficialRatingNote).toBe(true);
+    expect(context.ratingNote?.code).toBe('official_rating_may_understate');
     expect(context.showExclusionsAndConfidence).toBe(true);
   });
 
@@ -71,13 +71,17 @@ describe('comparisonPresentation (presentation rule, not a calculation)', () => 
     expect(comparisonPresentation(resultOf('E1')).showZeroEnergyPriceNote).toBe(false);
   });
 
-  it('shows official_rating_may_understate exactly when the basis is official_rating', () => {
+  it('says how the rating was treated exactly when the basis is official_rating', () => {
     for (const id of successFixtureIds()) {
       const result = resultOf(id);
-      expect(comparisonPresentation(result).showOfficialRatingNote, id).toBe(
+      expect(comparisonPresentation(result).ratingNote !== undefined, id).toBe(
         result.inputs_used.consumption_basis === 'official_rating',
       );
     }
+    expect(comparisonPresentation(resultOf('E32')).ratingNote).toEqual({
+      code: 'real_world_gap_applied',
+      params: { gap_percent: '20.4' },
+    });
   });
 
   it('never shows a position label when the safeguard warning is present (all fixtures)', () => {

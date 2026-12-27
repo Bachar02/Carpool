@@ -2,33 +2,24 @@ import type { ReactNode } from 'react';
 import { FormattedMessage } from 'react-intl';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
-/** The product mark (decorative; the product name is always written next to it). */
+/** The product mark, a price against its range (decorative; the product name is always written next to it). */
 export function BrandMark() {
   return (
     <svg className="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <rect width="32" height="32" rx="9" className="brand__mark-bg" />
-      <path
-        d="M8 21.5 C 11 21.5, 12 10.5, 16 10.5 S 21 21.5, 24 21.5"
-        className="brand__mark-line"
-      />
-      <circle cx="8" cy="21.5" r="2.25" className="brand__mark-dot" />
-      <circle cx="24" cy="21.5" r="2.25" className="brand__mark-dot" />
-      <circle cx="16" cy="10.5" r="2.25" className="brand__mark-dot" />
+      <rect width="32" height="32" rx="7" className="brand__mark-bg" />
+      <path d="M6 16h13" className="brand__mark-line" />
+      <path d="M24 8v16" className="brand__mark-offer" />
     </svg>
   );
 }
 
 export interface AppShellProps {
   /** From the reference data, when available. */
-  versions: { methodology: string; contract: string } | undefined;
-  /** The journey search: the centrepiece of the landing. */
-  search: ReactNode;
-  /** True once a journey has been started; the hero then makes room. */
-  started: boolean;
+  versions?: { methodology: string; contract: string } | undefined;
   children: ReactNode;
 }
 
-export function AppShell({ versions, search, started, children }: AppShellProps) {
+export function AppShell({ versions, children }: AppShellProps) {
   return (
     <div className="app">
       <header className="site-header">
@@ -38,7 +29,7 @@ export function AppShell({ versions, search, started, children }: AppShellProps)
             <span className="brand__name">
               <FormattedMessage id="app.title" />
             </span>
-            <span className="badge badge--onhero">
+            <span className="tag">
               <FormattedMessage id="app.previewBadge" />
             </span>
           </p>
@@ -46,40 +37,31 @@ export function AppShell({ versions, search, started, children }: AppShellProps)
         </div>
       </header>
       <main className="site-main" id="main">
-        <div className={`hero${started ? ' hero--compact' : ''}`}>
-          <div className="hero__inner">
-            <h1 className="hero__title">
-              <FormattedMessage id="app.tagline" />
-            </h1>
-            <p className="hero__lead">
-              <FormattedMessage id="app.description" />
-            </p>
-            {search}
-          </div>
-        </div>
-        <div className="flow">{children}</div>
+        {children}
       </main>
       <footer className="site-footer">
         <div className="site-footer__inner">
-          <p className="site-footer__disclaimer">
+          <p>
             <FormattedMessage id="app.footer.disclaimer" />
           </p>
           <p>
             <FormattedMessage id="app.footer.privacy" />
           </p>
-          {versions === undefined ? null : (
-            <p>
-              <FormattedMessage
-                id="app.footer.versions"
-                values={{
-                  methodology: <bdi>{versions.methodology}</bdi>,
-                  contract: <bdi>{versions.contract}</bdi>,
-                }}
-              />
-            </p>
-          )}
-          <p className="site-footer__note">
-            <FormattedMessage id="app.workingName" />
+          <p className="site-footer__meta">
+            {versions === undefined ? null : (
+              <span>
+                <FormattedMessage
+                  id="app.footer.versions"
+                  values={{
+                    methodology: <bdi>{versions.methodology}</bdi>,
+                    contract: <bdi>{versions.contract}</bdi>,
+                  }}
+                />
+              </span>
+            )}
+            <span>
+              <FormattedMessage id="app.workingName" />
+            </span>
           </p>
         </div>
       </footer>

@@ -179,6 +179,18 @@ export interface components {
                 unit: string;
                 /** @constant */
                 basis: "official_rating";
+                /**
+                 * @description Test procedure; copy it to `vehicle.official_rating.cycle` of openapi.yaml.
+                 * @enum {string}
+                 */
+                cycle?: "wltp" | "epa_label";
+                /** @description WLTP consumption per speed phase, in `unit`. Omitted when not published. */
+                phases?: {
+                    low: string;
+                    medium: string;
+                    high: string;
+                    extra_high: string;
+                };
             };
             provenance: components["schemas"]["Provenance"];
         };

@@ -25,13 +25,13 @@ const errorSet = (errors: readonly { pointer: string; code: string }[]) =>
   errors.map(({ pointer, code }) => `${pointer} ${code}`).sort();
 
 describe('mockEvaluationApi fixture loading', () => {
-  it('loads every evaluation fixture in the contract directory (54) plus R01', () => {
+  it('loads every evaluation fixture in the contract directory (65) plus R01', () => {
     const files = readdirSync(fixturesDir).filter((name) => name.endsWith('.json'));
-    expect(files).toHaveLength(55);
+    expect(files).toHaveLength(66);
     expect(files).toContain('r01-reference-data.json');
-    expect(mockEvaluationFixtures).toHaveLength(54);
-    expect(mockEvaluationFixtures.filter((f) => f.expected_status === 200)).toHaveLength(29);
-    expect(mockEvaluationFixtures.filter((f) => f.expected_status === 422)).toHaveLength(25);
+    expect(mockEvaluationFixtures).toHaveLength(65);
+    expect(mockEvaluationFixtures.filter((f) => f.expected_status === 200)).toHaveLength(34);
+    expect(mockEvaluationFixtures.filter((f) => f.expected_status === 422)).toHaveLength(31);
   });
 });
 

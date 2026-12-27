@@ -52,5 +52,7 @@ export default defineConfig(({ mode, command }) => ({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'eslint/**/*.test.ts', 'tooling/**/*.test.ts'],
     restoreMocks: true,
+    // Journey tests drive the whole page in jsdom: 3-4 s alone, more when files run in parallel.
+    testTimeout: 15_000,
   },
 }));

@@ -25,8 +25,13 @@ function renderResult(result: EvaluationResult) {
   );
 }
 
+/** The disclosure "How this was calculated". */
+function breakdown(container: HTMLElement) {
+  return container.querySelector('.steps')?.closest('details');
+}
+
 function comparisonCard() {
-  return screen.getByRole('region', { name: 'Comparison with the advertised price' });
+  return screen.getByRole('region', { name: 'The price you were quoted' });
 }
 
 function completeForm(): FormState {
@@ -83,7 +88,7 @@ describe('review: the UI shows backend values verbatim and never recomputes them
     // The backend position is shown, even though the numbers would suggest "above".
     expect(within(comparisonCard()).getByText(/This offer is below the estimated/)).toBeVisible();
     expect(comparisonCard().textContent).toContain('€999.00');
-    const details = container.querySelector('details.details');
+    const details = breakdown(container);
     expect(details?.textContent).toContain('€7.77');
     expect(details?.textContent).toContain('€1.01');
   });
@@ -91,7 +96,7 @@ describe('review: the UI shows backend values verbatim and never recomputes them
   it('difference_from_point appears only inside the breakdown (spec §10.2 D4)', () => {
     const { container } = renderResult(inconsistentE1());
     const all = container.textContent;
-    const details = container.querySelector('details.details')?.textContent ?? '';
+    const details = breakdown(container)?.textContent ?? '';
     expect(details).toMatch(/-€0\.42|−€0\.42/);
     const outside = all.replace(details, '');
     expect(outside).not.toMatch(/0\.42/);
@@ -100,7 +105,7 @@ describe('review: the UI shows backend values verbatim and never recomputes them
 
 describe('review: plug-in hybrid safeguard (PO Q-80) in the rendered DOM, every position', () => {
   it.each(['below_range', 'within_range', 'above_range'] as const)(
-    'E24 with position %s: no label, no zone scale, no aria-current in the comparison card',
+    'E24 with position %s: no label, no price scale, no aria-current in the comparison card',
     (position) => {
       const base = resultOf('E24');
       const result: EvaluationResult = {
@@ -111,11 +116,11 @@ describe('review: plug-in hybrid safeguard (PO Q-80) in the rendered DOM, every 
       expect(container.textContent).not.toMatch(POSITION_TEXT);
       expect(container.textContent).not.toMatch(/Below the range|Above the range/);
       const card = comparisonCard();
-      expect(card.querySelector('.zone-scale, .zone, [aria-current]')).toBeNull();
+      expect(card.querySelector('.price-scale, [aria-current]')).toBeNull();
       expect(within(card).getByText('No comparison label for this offer')).toBeVisible();
       // Exclusions and confidence sit next to the withheld comparison.
       expect(within(card).getByText('Not included in the estimate')).toBeVisible();
-      expect(within(card).getByText(/confidence/i, { selector: '.badge *, .badge' })).toBeVisible();
+      expect(within(card).getByText(/confidence/i, { selector: '.confidence' })).toBeVisible();
       // No accessible name anywhere carries the position.
       for (const element of container.querySelectorAll('[aria-label],[title]')) {
         expect(element.getAttribute('aria-label') ?? '').not.toMatch(/below|within|above/i);

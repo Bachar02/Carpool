@@ -1,9 +1,9 @@
 // Drives the whole route-first journey in any catalogue locale (accessibility tests, M4a).
-// Every place, route, vehicle, price and prediction below is SYNTHETIC (see ./lookups.ts).
+// Every place, route, vehicle and price below is SYNTHETIC (see ./lookups.ts).
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createIntl } from 'react-intl';
 import { vi } from 'vitest';
-import type { LookupApi, PredictionResponse, Route } from '../api/lookups';
+import type { LookupApi, Route } from '../api/lookups';
 import type { EvaluateOutcome } from '../api/types';
 import { App } from '../App';
 import { fieldDomId } from '../features/evaluation/form/fields';
@@ -28,42 +28,6 @@ export const RICH_ROUTE: Route = {
   ],
 };
 
-export const PREDICTED: PredictionResponse = {
-  status: 'predicted',
-  generated_at: '2026-12-04T10:00:00Z',
-  model: {
-    id: 'test.model',
-    version: '0.0.1',
-    kind: 'physics_informed_regression',
-    maturity: 'experimental',
-    dataset_name: 'Synthetic driving data',
-    dataset_url: 'https://example.test/data',
-    dataset_licence: 'Synthetic licence',
-    evaluation: {
-      route_blind_mape_percent: '21.5',
-      model_mape_percent: '17.2',
-      held_out_trips: 120,
-      held_out_vehicles: 7,
-    },
-  },
-  consumption: { value: '6.13', unit: 'l_per_100km' },
-  energy: { value: '8.80', unit: 'l' },
-  rated_consumption: { value: '5.40', unit: 'l_per_100km' },
-  average_speed_kmh: '90.6',
-  range: {
-    low: { value: '5.20', unit: 'l_per_100km' },
-    high: { value: '7.40', unit: 'l_per_100km' },
-    coverage_percent: 80,
-    kind: 'trip_variation',
-  },
-  factors: [{ code: 'route_speed', effect_percent: '-8.4' }],
-  inputs: [
-    { name: 'distance', origin: 'supplied' },
-    { name: 'traffic', origin: 'unavailable' },
-  ],
-  limitations: ['experimental_model', 'no_live_traffic'],
-};
-
 /** Message text in a locale, formatted exactly as the app formats it. */
 export function messageIn(locale: Locale) {
   const intl = createIntl({
@@ -75,7 +39,7 @@ export function messageIn(locale: Locale) {
     intl.formatMessage({ id }, values);
 }
 
-/** Lookups with every provider answering (vehicle, price, routes with enrichments, prediction). */
+/** Lookups with every provider answering (vehicle, price, routes with enrichments). */
 export function richLookups(options: FakeLookupOptions = {}): LookupApi {
   return fakeLookups({
     vehicles: vehicleCatalogue(VARIANT),
@@ -88,7 +52,6 @@ export function richLookups(options: FakeLookupOptions = {}): LookupApi {
           attribution: { text: 'Synthetic attribution', url: 'https://example.test/' },
         }),
       ),
-    predict: () => Promise.resolve(ok(PREDICTED)),
     ...options,
   });
 }
@@ -122,7 +85,11 @@ export function byId(id: string): HTMLElement {
   return element;
 }
 
-export async function pickPlace(locale: Locale, field: 'journey.from' | 'journey.to', text: string) {
+export async function pickPlace(
+  locale: Locale,
+  field: 'journey.from' | 'journey.to',
+  text: string,
+) {
   const t = messageIn(locale);
   const input = await screen.findByRole('combobox', { name: t(field) });
   fireEvent.focus(input);

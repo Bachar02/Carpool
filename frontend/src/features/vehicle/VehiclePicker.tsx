@@ -290,7 +290,11 @@ export function VehiclePicker({
                 />
               </p>
               <p className="found__sub">
-                <FormattedMessage id="vehicle.rating" />
+                <FormattedMessage
+                  id={
+                    rating.cycle === undefined ? 'vehicle.rating' : `vehicle.rating.${rating.cycle}`
+                  }
+                />
               </p>
               {overridden ? (
                 <p className="found__warning">

@@ -91,7 +91,8 @@ export default function RouteMap({
         container,
         style: MAP_STYLE_URL,
         bounds: boundsOf(routes),
-        fitBoundsOptions: { padding: 40 },
+        // More room below: the credit takes up to two lines there on a narrow screen.
+        fitBoundsOptions: { padding: { top: 40, right: 40, bottom: 72, left: 40 } },
         // Placed explicitly below so that it follows the reading direction.
         attributionControl: false,
         locale: mapLocale,
@@ -129,7 +130,7 @@ export default function RouteMap({
         source: SOURCE_ID,
         filter: ['!', ['get', 'selected']],
         layout,
-        paint: { 'line-color': '#7d8a99', 'line-width': 5, 'line-opacity': 0.75 },
+        paint: { 'line-color': '#6b7480', 'line-width': 4, 'line-opacity': 0.75 },
       });
       map.addLayer({
         id: 'route-casing',
@@ -137,7 +138,7 @@ export default function RouteMap({
         source: SOURCE_ID,
         filter: ['get', 'selected'],
         layout,
-        paint: { 'line-color': '#ffffff', 'line-width': 10 },
+        paint: { 'line-color': '#ffffff', 'line-width': 9 },
       });
       map.addLayer({
         id: 'route-selected',
@@ -145,7 +146,7 @@ export default function RouteMap({
         source: SOURCE_ID,
         filter: ['get', 'selected'],
         layout,
-        paint: { 'line-color': '#0b6b57', 'line-width': 6 },
+        paint: { 'line-color': '#0b57b0', 'line-width': 5 },
       });
       addMarker(map, routes[0]?.geometry[0], 'map-pin--origin');
       addMarker(map, routes[0]?.geometry.at(-1), 'map-pin--destination');

@@ -7,7 +7,8 @@ import {
   lookup,
 } from '../presentation/messageIds';
 import { Value, useFormat, type Formatters } from '../presentation/useFormat';
-import { EnergyUnitLabel, Quantity } from './sections';
+import { Quantity } from './receipt';
+import { EnergyUnitLabel } from './sections';
 
 function ConsumptionUnit({ unit }: { unit: string }) {
   const id = lookup(CONSUMPTION_UNIT_MESSAGES, unit);
@@ -53,6 +54,37 @@ function StepText({ step, fmt }: { step: CalculationStep; fmt: Formatters }) {
                 unit={<ConsumptionUnit unit={p.canonical_unit} />}
               />
             ),
+          }}
+        />
+      );
+    }
+    case 'route_rating': {
+      const p = step.params;
+      const unit = <ConsumptionUnit unit={p.unit} />;
+      return (
+        <FormattedMessage
+          id="details.step.route_rating"
+          values={{
+            rated: <Quantity value={p.rated_value} unit={unit} />,
+            route: <Quantity value={p.route_value} unit={unit} />,
+            low: fmt.decimal(p.low_share_percent),
+            medium: fmt.decimal(p.medium_share_percent),
+            high: fmt.decimal(p.high_share_percent),
+            extraHigh: fmt.decimal(p.extra_high_share_percent),
+          }}
+        />
+      );
+    }
+    case 'real_world_adjustment': {
+      const p = step.params;
+      const unit = <ConsumptionUnit unit={p.unit} />;
+      return (
+        <FormattedMessage
+          id="details.step.real_world_adjustment"
+          values={{
+            input: <Quantity value={p.input_value} unit={unit} />,
+            percent: fmt.decimal(p.gap_percent),
+            adjusted: <Quantity value={p.adjusted_value} unit={unit} />,
           }}
         />
       );
@@ -178,77 +210,72 @@ function Row({ label, value, hint }: { label: ReactNode; value: ReactNode; hint?
   );
 }
 
-/** "How this was calculated": the nine steps in order, then detail-level values (§9.1). */
+/** "How this was calculated": the steps in order, then detail-level values (§9.1). */
 export function CalculationDetails({ result }: { result: EvaluationResult }) {
   const fmt = useFormat();
   const { calculation, comparison } = result;
   const steps: readonly CalculationStep[] = calculation.steps;
   return (
-    <details className="details">
-      <summary className="details__summary">
-        <FormattedMessage id="details.summary" />
-      </summary>
-      <div className="details__body">
-        <p className="section__note">
-          <FormattedMessage id="details.intro" />
-        </p>
-        <h4 className="details__heading">
-          <FormattedMessage id="details.steps" />
-        </h4>
-        <ol className="steps">
-          {steps.map((step) => (
-            <li key={step.formula_id}>
-              <StepText step={step} fmt={fmt} />
-            </li>
-          ))}
-        </ol>
-        <h4 className="details__heading">
-          <FormattedMessage id="details.values" />
-        </h4>
-        <dl className="definition-list">
-          <Row
-            label={<FormattedMessage id="details.value.energyQuantityInPriceUnit" />}
-            value={
-              <Quantity
-                value={calculation.energy_quantity_in_price_unit.value}
-                unit={<EnergyUnitLabel unit={calculation.energy_quantity_in_price_unit.unit} />}
-              />
-            }
-          />
-          <Row
-            label={
-              <FormattedMessage
-                id="details.value.energyPriceCanonical"
-                values={{ unit: <PerUnit unit={calculation.energy_price_canonical.per_unit} /> }}
-              />
-            }
-            value={fmt.money(calculation.energy_price_canonical)}
-          />
-          <Row
-            label={<FormattedMessage id="details.value.energyCost" />}
-            value={fmt.money(calculation.energy_cost)}
-          />
-          <Row
-            label={<FormattedMessage id="details.value.additionalExpensesTotal" />}
-            value={fmt.money(calculation.additional_expenses_total)}
-          />
-          <Row
-            label={<FormattedMessage id="details.value.tripExpenses" />}
-            value={fmt.money(calculation.trip_expenses)}
-          />
-          <Row
-            label={<FormattedMessage id="details.value.contribution" />}
-            value={fmt.money(calculation.suggested_contribution_per_passenger)}
-          />
-          {comparison.difference_from_point === undefined ? null : (
-            <Row
-              label={<FormattedMessage id="details.value.difference" />}
-              value={fmt.money(comparison.difference_from_point)}
-              hint={<FormattedMessage id="details.value.difference.hint" />}
+    <>
+      <p className="section__note">
+        <FormattedMessage id="details.intro" />
+      </p>
+      <h4 className="details__heading">
+        <FormattedMessage id="details.steps" />
+      </h4>
+      <ol className="steps">
+        {steps.map((step) => (
+          <li key={step.formula_id}>
+            <StepText step={step} fmt={fmt} />
+          </li>
+        ))}
+      </ol>
+      <h4 className="details__heading">
+        <FormattedMessage id="details.values" />
+      </h4>
+      <dl className="definition-list">
+        <Row
+          label={<FormattedMessage id="details.value.energyQuantityInPriceUnit" />}
+          value={
+            <Quantity
+              value={calculation.energy_quantity_in_price_unit.value}
+              unit={<EnergyUnitLabel unit={calculation.energy_quantity_in_price_unit.unit} />}
             />
-          )}
-        </dl>
-      </div>
-    </details>
+          }
+        />
+        <Row
+          label={
+            <FormattedMessage
+              id="details.value.energyPriceCanonical"
+              values={{ unit: <PerUnit unit={calculation.energy_price_canonical.per_unit} /> }}
+            />
+          }
+          value={fmt.money(calculation.energy_price_canonical)}
+        />
+        <Row
+          label={<FormattedMessage id="details.value.energyCost" />}
+          value={fmt.money(calculation.energy_cost)}
+        />
+        <Row
+          label={<FormattedMessage id="details.value.additionalExpensesTotal" />}
+          value={fmt.money(calculation.additional_expenses_total)}
+        />
+        <Row
+          label={<FormattedMessage id="details.value.tripExpenses" />}
+          value={fmt.money(calculation.trip_expenses)}
+        />
+        <Row
+          label={<FormattedMessage id="details.value.contribution" />}
+          value={fmt.money(calculation.suggested_contribution_per_passenger)}
+        />
+        {comparison.difference_from_point === undefined ? null : (
+          <Row
+            label={<FormattedMessage id="details.value.difference" />}
+            value={fmt.money(comparison.difference_from_point)}
+            hint={<FormattedMessage id="details.value.difference.hint" />}
+          />
+        )}
+      </dl>
+    </>
   );
 }

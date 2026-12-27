@@ -3,7 +3,7 @@ import { FormattedMessage } from 'react-intl';
 import type { Route, RoutesData } from '../../api/lookups';
 import { FOCUS_LANDING, LookupError, LookupLoading } from '../lookup/LookupStatus';
 import type { LookupState } from '../lookup/useLookup';
-import { RoadBar, RouteFacts, SpeedBar } from './RouteFacts';
+import { RouteFacts, SpeedBar } from './RouteFacts';
 
 const RouteMap = lazy(() => import('./RouteMap'));
 
@@ -54,8 +54,8 @@ export function RouteStep({
     </button>
   );
   return (
-    <section className="routes card" aria-labelledby="routes-heading">
-      <h2 className="card__title" id="routes-heading" tabIndex={-1} {...FOCUS_LANDING}>
+    <section className="routes panel" aria-labelledby="routes-heading">
+      <h2 className="panel__title" id="routes-heading" tabIndex={-1} {...FOCUS_LANDING}>
         <FormattedMessage id="route.heading" />
       </h2>
       {routes.status === 'loading' ? <LookupLoading id="route.loading" /> : null}
@@ -95,22 +95,14 @@ export function RouteStep({
                     <FormattedMessage id={VARIANT_MESSAGES[route.variant]} />
                   </span>
                   <RouteFacts route={route} />
-                  <RoadBar route={route} />
-                  <SpeedBar route={route} />
                 </span>
               </label>
             ))}
           </fieldset>
-          {selected.road_breakdown === undefined ? null : (
-            <p className="fine-print">
-              <FormattedMessage id="road.note" />
-            </p>
-          )}
-          {selected.speed_profile === undefined ? null : (
-            <p className="fine-print">
-              <FormattedMessage id="speed.note" />
-            </p>
-          )}
+          <SpeedBar route={selected} />
+          <p className="field__hint">
+            <FormattedMessage id="route.noTraffic" />
+          </p>
           <p className="attribution">
             <a href={routes.data.attribution.url} target="_blank" rel="noreferrer">
               {routes.data.attribution.text}

@@ -11,6 +11,7 @@ export type FieldKey =
   | 'consumptionValue'
   | 'consumptionUnit'
   | 'consumptionBasis'
+  | 'officialCycle'
   | 'priceAmount'
   | 'priceCurrency'
   | 'pricePerUnit'
@@ -39,6 +40,8 @@ const POINTER_PREFIXES: readonly (readonly [string, FieldKey])[] = [
   ['/vehicle/consumption/value', 'consumptionValue'],
   ['/vehicle/consumption/unit', 'consumptionUnit'],
   ['/vehicle/consumption_basis', 'consumptionBasis'],
+  ['/vehicle/official_rating', 'officialCycle'],
+  ['/vehicle/official_rating/phases', 'consumptionValue'],
   ['/energy_price', 'priceAmount'],
   ['/energy_price/amount', 'priceAmount'],
   ['/energy_price/currency', 'priceCurrency'],

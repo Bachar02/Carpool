@@ -14,6 +14,7 @@ import {
   vehicleCatalogue,
   type FakeLookupOptions,
 } from '../../test/lookups';
+import { RICH_ROUTE } from '../../test/journey';
 import { renderWithIntl } from '../../test/render';
 
 const E1_OK: EvaluateOutcome = { kind: 'ok', origin: 'http', result: resultOf('E1') };
@@ -115,10 +116,7 @@ describe('route-first journey', () => {
       },
     });
     expect(api.requests[0]?.advertised_price).toEqual({ amount: '15.00', currency: 'TND' });
-    const journey = screen.getByRole('region', { name: 'Route and vehicle' });
-    expect(journey).toHaveTextContent('Alphaville to Betaville');
-    expect(journey).toHaveTextContent('Motorway 84%');
-    expect(journey).toHaveTextContent('does not change the rating-based estimate');
+    expect(document.querySelector('.journey-line')).toHaveTextContent('Alphaville to Betaville');
     expect(setItem).not.toHaveBeenCalled();
   });
 
@@ -148,9 +146,8 @@ describe('route-first journey', () => {
       per_unit: 'l',
       source: user,
     });
-    expect(screen.queryByRole('region', { name: 'Route and vehicle' })).not.toHaveTextContent(
-      'Alphaville',
-    );
+    await screen.findByRole('heading', { name: 'Your estimate' });
+    expect(document.querySelector('.journey-line')).not.toHaveTextContent('Alphaville');
   });
 
   it('keeps the provider source when manual distance is opened but not edited', async () => {
@@ -205,8 +202,7 @@ describe('route-first journey', () => {
     mount();
     await pickJourney();
     await choose('Currency', 'EUR');
-    click(/Tolls, parking and ferries/);
-    click('Add an expense');
+    click('Add the toll');
     change('Amount', '10');
     await screen.findByRole('button', { name: 'Use this price' });
     expect(document.body).toHaveTextContent('Observed November 30, 2026');
@@ -230,7 +226,7 @@ describe('route-first journey', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^Measured/ }));
     finish();
     await screen.findByRole('heading', { name: 'Your estimate' });
-    expect(screen.getByRole('region', { name: 'Route and vehicle' })).toHaveTextContent(
+    expect(document.querySelector('.journey-line')).toHaveTextContent(
       'uses the consumption figure you entered',
     );
   });
@@ -272,11 +268,11 @@ describe('route-first journey', () => {
     finish();
     await screen.findByRole('heading', { name: 'Your estimate' });
     expect(api.requests).toHaveLength(1);
-    const card = screen.getByRole('region', { name: 'Comparison with the advertised price' });
+    const card = screen.getByRole('region', { name: 'The price you were quoted' });
     expect(within(card).getByText('No comparison label for this offer')).toBeInTheDocument();
     expect(card).toHaveTextContent('The selected vehicle is a plug-in hybrid');
     expect(card).not.toHaveTextContent(/This offer is (above|below|within)/);
-    expect(card.querySelector('.zone-scale, [aria-current]')).toBeNull();
+    expect(card.querySelector('.price-scale, [aria-current]')).toBeNull();
   });
 
   it('offers manual distance when routing fails, and retries', async () => {
@@ -323,5 +319,91 @@ describe('route-first journey', () => {
     expect(screen.queryByRole('radio', { name: /Suggested route/ })).toBeNull();
     expect(screen.getByText(/No route selected yet/)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Price' })).toHaveValue('');
+  });
+
+  /** The suggested route with speeds and tolls, for a car whose rating has speed phases. */
+  const detailed = {
+    routes: () =>
+      Promise.resolve(
+        ok({
+          routes: [{ ...RICH_ROUTE, has_toll: true }],
+          provenance: PROVENANCE,
+          attribution: { text: 'Synthetic attribution', url: 'https://example.test/' },
+        }),
+      ),
+    vehicles: vehicleCatalogue({
+      ...VARIANT,
+      consumption: {
+        value: '5.4',
+        unit: 'l_per_100km',
+        basis: 'official_rating',
+        cycle: 'wltp',
+        phases: { low: '7.0', medium: '5.2', high: '4.7', extra_high: '5.9' },
+      },
+    }),
+  } satisfies FakeLookupOptions;
+
+  it('sends the route’s speeds and tolls and the rating’s test and phases', async () => {
+    const api = mount(detailed);
+    await pickJourney();
+    await screen.findByRole('radio', { name: /Suggested route/ });
+    await pickVehicle();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this price' }));
+    finish();
+    await waitFor(() => {
+      expect(api.requests).toHaveLength(1);
+    });
+    expect(api.requests[0]?.trip.speed_profile).toEqual([
+      { speed_band: 'under_30', distance_km: '10' },
+      { speed_band: 'over_90', distance_km: '133.512' },
+    ]);
+    expect(api.requests[0]?.trip.has_toll).toBe(true);
+    expect(api.requests[0]?.vehicle.official_rating).toEqual({
+      cycle: 'wltp',
+      phases: { low: '7.0', medium: '5.2', high: '4.7', extra_high: '5.9' },
+    });
+  });
+
+  it('drops what no longer holds when the distance or the figure is the user’s own', async () => {
+    const api = mount(detailed);
+    await pickJourney();
+    await screen.findByRole('radio', { name: /Suggested route/ });
+    await pickVehicle();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this price' }));
+    click('Use my own figure');
+    change('Consumption', '6');
+    expect(screen.getByRole('combobox', { name: 'Test behind the rating' })).toHaveValue('wltp');
+    enterDistance();
+    change('Distance', '150');
+    finish();
+    await waitFor(() => {
+      expect(api.requests).toHaveLength(1);
+    });
+    expect(api.requests[0]?.trip).not.toHaveProperty('speed_profile');
+    expect(api.requests[0]?.trip).not.toHaveProperty('has_toll');
+    // The test behind the figure stays visible in the form, so it is still sent; phases are not.
+    expect(api.requests[0]?.vehicle.official_rating).toEqual({ cycle: 'wltp' });
+  });
+
+  it('asks for the toll of a toll route until one is entered', async () => {
+    mount(detailed);
+    await pickJourney();
+    const expenses = await screen.findByRole('region', { name: 'Other trip expenses' });
+    // The section is there before the route is; the notice follows the route.
+    await waitFor(() => {
+      expect(expenses).toHaveTextContent('The selected route has tolls');
+    });
+    click('Add the toll');
+    expect(screen.getByRole('combobox', { name: 'Type' })).toHaveValue('toll');
+    expect(expenses).not.toHaveTextContent('The selected route has tolls');
+    expect(screen.getByRole('button', { name: 'Add an expense' })).toBeInTheDocument();
+  });
+
+  it('shows a reference currency that is missing from the currency list', async () => {
+    mount({ prices: () => Promise.resolve(ok({ prices: [{ ...PRICE, currency: 'ZMW' }] })) });
+    await pickJourney();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this price' }));
+    expect(screen.getByRole('combobox', { name: 'Currency' })).toHaveValue('ZMW');
+    expect(screen.getByRole('combobox', { name: 'Advertised price currency' })).toHaveValue('ZMW');
   });
 });

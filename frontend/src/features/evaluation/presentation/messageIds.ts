@@ -19,6 +19,7 @@ import type {
   FieldErrorCode,
   FormulaId,
   LimitationCode,
+  OfficialCycle,
   ProblemCode,
   SourceKind,
   WarningCode,
@@ -133,6 +134,7 @@ export const CONFIDENCE_FACTOR_MESSAGES: Readonly<Record<ConfidenceFactor, strin
   consumption_estimate: 'confidence.factor.consumption_estimate',
   consumption_outside_typical_range: 'confidence.factor.consumption_outside_typical_range',
   energy_price_stale: 'confidence.factor.energy_price_stale',
+  toll_not_included: 'confidence.factor.toll_not_included',
 };
 
 export const POSITION_MESSAGES: Readonly<Record<ComparisonPosition, string>> = {
@@ -150,7 +152,10 @@ export const ASSUMPTION_MESSAGES: Readonly<Record<AssumptionCode, string>> = {
   energy_price_date_unknown: 'assumption.energy_price_date_unknown',
   consumption_constant_conditions: 'assumption.consumption_constant_conditions',
   consumption_band: 'assumption.consumption_band',
+  route_speed_matched: 'assumption.route_speed_matched',
   official_rating_may_understate: 'assumption.official_rating_may_understate',
+  real_world_gap_applied: 'assumption.real_world_gap_applied',
+  rating_already_adjusted: 'assumption.rating_already_adjusted',
   ev_charging_losses_may_be_excluded: 'assumption.ev_charging_losses_may_be_excluded',
 };
 
@@ -170,11 +175,14 @@ export const WARNING_MESSAGES: Readonly<Record<WarningCode, string>> = {
   official_rating_below_typical_range: 'warning.official_rating_below_typical_range',
   energy_price_stale: 'warning.energy_price_stale',
   energy_price_zero: 'warning.energy_price_zero',
+  toll_on_route_not_included: 'warning.toll_on_route_not_included',
 };
 
 export const STEP_MESSAGES: Readonly<Record<FormulaId, string>> = {
   distance_to_km: 'details.step.distance_to_km',
   consumption_to_canonical: 'details.step.consumption_to_canonical',
+  route_rating: 'details.step.route_rating',
+  real_world_adjustment: 'details.step.real_world_adjustment',
   energy_quantity: 'details.step.energy_quantity',
   energy_price_to_canonical: 'details.step.energy_price_to_canonical',
   energy_cost: 'details.step.energy_cost',
@@ -196,3 +204,8 @@ export function lookup<T extends string, V>(
 ): V | undefined {
   return Object.hasOwn(map, code) ? map[code as T] : undefined;
 }
+
+export const CYCLE_MESSAGES: Readonly<Record<OfficialCycle, string>> = {
+  wltp: 'cycle.wltp',
+  epa_label: 'cycle.epa_label',
+};

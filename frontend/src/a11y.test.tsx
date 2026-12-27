@@ -1,7 +1,7 @@
 // Automated accessibility checks (axe-core, WCAG 2.1 A/AA + best practices) of every state of the
 // journey, in each catalogue locale. Colour contrast and other layout rules cannot run in jsdom
 // (see src/test/axe.ts); they are checked in a real browser (docs/reviews/M4a-accessibility-audit.md).
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fieldDomId } from './features/evaluation/form/fields';
 import { axeFindings } from './test/axe';
@@ -75,13 +75,11 @@ describe.each(LOCALES)('axe, %s', (locale) => {
     await expectNoViolations();
   });
 
-  it('results with the comparison and the route-adjusted panel', async () => {
+  it('results with the comparison and every disclosure open', async () => {
     mountApp(locale);
     await pickJourney(locale);
     await pickVehicle(locale);
     await finishAndSubmit(locale);
-    const panel = await screen.findByRole('region', { name: t('prediction.heading') }, WAIT);
-    await within(panel).findByText(t('prediction.contribution'), {}, WAIT);
     // Open every disclosure so that its content is checked too.
     for (const summary of document.querySelectorAll('summary')) fireEvent.click(summary);
     await expectNoViolations();
@@ -92,8 +90,7 @@ describe.each(LOCALES)('axe, %s', (locale) => {
     await pickJourney(locale);
     await pickVehicle(locale);
     await finishAndSubmit(locale);
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('form.expenses.summary')) }));
-    fireEvent.click(screen.getByRole('button', { name: t('form.expenses.add') }));
+    fireEvent.click(screen.getByRole('button', { name: t('form.expenses.addToll') }));
     fireEvent.change(byId(fieldDomId('expense.0.amount')), { target: { value: '4' } });
     await screen.findByText(t('results.outdated'));
     await expectNoViolations();

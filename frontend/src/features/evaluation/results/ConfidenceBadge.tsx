@@ -6,7 +6,7 @@ import { CONFIDENCE_LEVEL_MESSAGES, lookup } from '../presentation/messageIds';
 export function ConfidenceBadge({ level }: { level: ConfidenceLevel }) {
   const id = lookup(CONFIDENCE_LEVEL_MESSAGES, level);
   return (
-    <span className={`badge badge--confidence badge--confidence-${level}`}>
+    <span className={`confidence confidence--${level}`}>
       <span className="confidence-meter" aria-hidden="true">
         <span />
         <span />
