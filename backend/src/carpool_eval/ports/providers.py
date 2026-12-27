@@ -13,12 +13,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Protocol
 
 from carpool_eval.domain.prediction import Powertrain
+from carpool_eval.domain.real_world import OfficialCycle, RatingPhase, SpeedBand
 from carpool_eval.domain.units import ConsumptionUnit, EnergyType, EnergyUnit
 
 
@@ -110,15 +112,6 @@ class RoadShare:
     share_percent: str
 
 
-class SpeedBand(StrEnum):
-    """Modelled edge speed in km/h; each band includes its lower bound."""
-
-    UNDER_30 = "under_30"
-    FROM_30_TO_60 = "30_to_60"
-    FROM_60_TO_90 = "60_to_90"
-    OVER_90 = "over_90"
-
-
 @dataclass(frozen=True, slots=True)
 class SpeedShare:
     speed_band: SpeedBand
@@ -175,6 +168,9 @@ class RatedConsumption:
 
     value: str
     unit: ConsumptionUnit
+    cycle: OfficialCycle | None = None
+    phases: Mapping[RatingPhase, str] | None = None
+    """WLTP consumption per speed phase, in the same unit."""
 
 
 @dataclass(frozen=True, slots=True)

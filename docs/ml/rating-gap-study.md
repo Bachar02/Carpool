@@ -1,7 +1,9 @@
 # Official rating to real-world consumption: gap study
 
 **Owner:** Agent 4 (analysis), Agent 5 (verification). **Status:** criterion fixed; study attempted 2026-12-09 and **stopped at the licence step**
-(see Results). No data was downloaded and no ratio was computed. Methodology v1 is unchanged.
+(see Results). No data was downloaded and no ratio was computed.
+
+**Superseded 2026-12-27 by [ADR-0012](../adr/0012-realistic-consumption.md):** methodology 1.1.0 applies the average gap the European Commission published itself. The criterion below was not met by this study, which never ran.
 
 ## Question
 
