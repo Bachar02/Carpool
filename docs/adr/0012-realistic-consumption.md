@@ -54,4 +54,4 @@ A request without the new fields is calculated exactly as before.
 
 - *Unweighted averages (23.7 % and 18.1 %).* Rejected: every car counts the same, however little it drives.
 - *Keeping the upward-leaning band and only saying that ratings understate.* Rejected: the middle of the range, which people read first, stays too low.
-- *A fitted model as the main figure.* Rejected: no suitable real-world data (CLAUDE.md §23, ADR-0011).
+- *A fitted model as the main figure.* Rejected: no suitable real-world data (ADR-0011).
