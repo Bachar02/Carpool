@@ -43,7 +43,7 @@ _FAILURES: Final = {
     LookupFailureReason.BAD_RESPONSE: _UNAVAILABLE,
 }
 _LOGGABLE_FIELDS: Final = frozenset(
-    {"query", "language", "origin", "destination", "lat", "lon"}
+    {"query", "language", "near", "origin", "destination", "lat", "lon"}
     | {"market", "make", "model", "country", "energy_type", "q"}
 )
 

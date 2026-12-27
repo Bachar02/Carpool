@@ -68,7 +68,7 @@ def test_progressive_vehicle_selection(tmp_path: Path) -> None:
     variants = get(env, "/v1/vehicles?market=us&make=Mock&model=One").json()["variants"]
     assert [v["id"] for v in variants] == ["us-1", "us-2"]
     assert variants[0]["provenance"] == {"provider_id": "us_epa", "retrieved_at": "2026-12-04T15:32:09Z"}  # fmt: skip
-    assert variants[0]["consumption"] == VEHICLE["consumption"]
+    assert variants[0]["consumption"] == {**VEHICLE["consumption"], "cycle": "epa_label"}
     assert set(variants[1]) == {"id", "label", "powertrain", "provenance"}
     assert get(env, "/v1/vehicles?market=de").json() == {"makes": []}
     assert get(env, "/v1/vehicles?market=us&make=x&model=y").json() == {"variants": []}

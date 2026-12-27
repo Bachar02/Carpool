@@ -44,6 +44,13 @@ Not researched: Americas outside the US, Asia, Africa and the Middle East. **Tre
 4. **Station-level lookups require a location.** That brings in the privacy questions already noted in provider-research.md. A national or regional average needs only the country, which fits the "collect only what is necessary" rule (CLAUDE.md §15).
 5. **Suggested M2 scope (for Agent 1 / the product owner):** an optional "suggested price" from the Weekly Oil Bulletin (EU-27) and EIA (US), shown with `observed_on` and source. Manual entry remains the primary path everywhere. Station-level feeds (France, Italy) would be a later enhancement.
 
+## Update 2026-12-09 (Agent 4): Tunisia and refresh
+
+- **Tunisia, official:** the Ministry of Industry, Mines and Energy page "Prix et marges des produits pétroliers" (<https://www.energiemines.gov.tn/fr/themes/energie/hydrocarbures/prix-et-marges-des-produits-petroliers/>) was downloaded on 2026-12-09 at 20:21:07Z. Its table still ends with the adjustment effective **24 November 2022** (essence sans plomb 2 525, gasoil sans soufre 2 205, gasoil ordinaire 1 985 millimes per litre) [retrieved]. It lists no GPL car-fuel price [retrieved].
+- No later official text was found: web searches for ministry communiqués, JORT decrees or arrêtés, and SNDP/Agil price lists returned only press articles. `www.agil.com.tn` timed out [not retrieved].
+- Press leads (not official, not used as data): La Presse via allAfrica, 18 Nov 2026, <https://fr.allafrica.com/stories/202611180620.html>: the SNDP/Agil chief executive says the draft 2027 finance bill contains no fuel price increase; it gives no prices or dates [retrieved, secondary]. Other 2026 articles disagree on the date of the last change (2021, October 2022, November 2022) [snippet]. **[inference]** The 2022 prices probably still apply, but this is not confirmed by an official dated statement.
+- **Refresh:** EU and US prices are refreshed by hand with `backend/scripts/refresh_energy_prices.py`; see [../lookup-snapshots.md](../lookup-snapshots.md#rebuild). The 2026-12-09 run took the bulletin and EIA week of 2026-12-07.
+
 ## Sources (all accessed 2026-12-04)
 
 - S1. MIMIT, dataset page: <https://www.mimit.gov.it/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti>

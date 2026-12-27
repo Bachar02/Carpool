@@ -1,4 +1,5 @@
 import type {
+  AssumptionNote,
   ComparisonPosition,
   EvaluationResult,
   Money,
@@ -43,13 +44,19 @@ export type ComparisonPresentation =
 
 export interface ComparisonContext {
   presentation: ComparisonPresentation;
-  /** `official_rating_may_understate` is shown next to the comparison (Q-81). */
-  showOfficialRatingNote: boolean;
+  /** What was done about the official rating, shown next to the comparison (Q-81). */
+  ratingNote: AssumptionNote | undefined;
   /** The energy price is zero: the estimate covers only the listed trip expenses (§10.3). */
   showZeroEnergyPriceNote: boolean;
   /** Exclusions and confidence must sit next to an `above_range` label (§10.3). */
   showExclusionsAndConfidence: boolean;
 }
+
+const RATING_NOTES: readonly AssumptionNote['code'][] = [
+  'official_rating_may_understate',
+  'real_world_gap_applied',
+  'rating_already_adjusted',
+];
 
 /**
  * PRESENTATION RULE, not a calculation (UI preview plan §2, calculation-spec §13.2 item 3).
@@ -57,8 +64,8 @@ export interface ComparisonContext {
  * 1. If `warnings` contains `official_rating_below_typical_range`, no position label (below,
  *    within, above) is shown, whatever `comparison.position` says: the rating is probably a
  *    plug-in hybrid figure that includes electric driving, so real consumption may be higher.
- * 2. Whenever the consumption basis is `official_rating`, the `official_rating_may_understate`
- *    assumption is shown next to the comparison.
+ * 2. Whenever the consumption is an official rating, the server's note on how that rating was
+ *    treated (corrected, already adjusted, or possibly too low) is shown next to the comparison.
  * 3. An `above_range` label is always accompanied by the exclusions and the confidence level
  *    (also shown when a label is withheld, since the offer is still set against the estimate).
  * 4. When `energy_price_zero` is present, the card explains that only the listed trip expenses
@@ -70,12 +77,12 @@ export function comparisonPresentation(
   result: EvaluationResult,
   powertrain?: Powertrain,
 ): ComparisonContext {
-  const { comparison, warnings, inputs_used: inputsUsed, estimate } = result;
+  const { comparison, warnings, assumptions, estimate } = result;
   const range = estimate.suggested_contribution;
   const safeguard = warnings.find(
     (note): note is TypicalRangeWarning => note.code === 'official_rating_below_typical_range',
   );
-  const showOfficialRatingNote = inputsUsed.consumption_basis === 'official_rating';
+  const ratingNote = assumptions.find((note) => RATING_NOTES.includes(note.code));
   const showZeroEnergyPriceNote = warnings.some((note) => note.code === 'energy_price_zero');
 
   let presentation: ComparisonPresentation;
@@ -120,7 +127,7 @@ export function comparisonPresentation(
 
   return {
     presentation,
-    showOfficialRatingNote,
+    ratingNote,
     showZeroEnergyPriceNote,
     showExclusionsAndConfidence:
       presentation.kind === 'label_withheld' ||

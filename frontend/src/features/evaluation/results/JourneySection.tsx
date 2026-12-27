@@ -1,6 +1,5 @@
 import { FormattedMessage } from 'react-intl';
 import type { Powertrain, PriceReference, Route } from '../../../api/lookups';
-import { RoadBar, RouteFacts, SpeedBar } from '../../journey/RouteFacts';
 
 /** What the user selected when the estimate was requested. Display only. */
 export interface TripContext {
@@ -15,50 +14,30 @@ export interface TripContext {
   priceReference?: PriceReference | undefined;
 }
 
+/** Whose estimate this is: the places and the car, as they were when it was requested. */
 export function JourneySection({ context }: { context: TripContext }) {
   const { route, origin, destination, vehicle, ownFigures } = context;
   if (route === undefined && vehicle === undefined) return null;
   return (
-    <section className="section" aria-labelledby="journey-result-heading">
-      <h3 className="section__title" id="journey-result-heading">
-        <FormattedMessage id="journey.result.heading" />
-      </h3>
+    <div className="journey-line">
       {route === undefined ? null : (
-        <>
-          <p className="journey-line">
-            <FormattedMessage
-              id="journey.fromTo"
-              values={{ origin: <bdi>{origin}</bdi>, destination: <bdi>{destination}</bdi> }}
-            />
-          </p>
-          <RouteFacts route={route} />
-          <RoadBar route={route} />
-          <SpeedBar route={route} />
-          {route.road_breakdown === undefined ? null : (
-            <p className="section__note">
-              <FormattedMessage id="road.note" />
-            </p>
-          )}
-          {route.speed_profile === undefined ? null : (
-            <p className="section__note">
-              <FormattedMessage id="speed.note" />
-            </p>
-          )}
-        </>
-      )}
-      {vehicle === undefined ? null : (
-        <p className="section__lead">
+        <p className="journey-line__places">
           <FormattedMessage
-            id="journey.result.vehicle"
-            values={{ vehicle: <bdi>{vehicle}</bdi> }}
+            id="journey.fromTo"
+            values={{ origin: <bdi>{origin}</bdi>, destination: <bdi>{destination}</bdi> }}
           />
         </p>
       )}
+      {vehicle === undefined ? null : (
+        <p>
+          <bdi>{vehicle}</bdi>
+        </p>
+      )}
       {vehicle !== undefined && ownFigures === true ? (
-        <p className="section__note">
+        <p>
           <FormattedMessage id="journey.result.ownFigures" />
         </p>
       ) : null}
-    </section>
+    </div>
   );
 }

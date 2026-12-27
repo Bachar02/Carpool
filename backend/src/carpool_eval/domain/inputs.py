@@ -8,6 +8,7 @@ and is echoed by the API layer, so it is not part of the domain input.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -15,6 +16,7 @@ from fractions import Fraction
 
 from carpool_eval.domain.limits import ConsumptionBasis
 from carpool_eval.domain.numbers import parse_decimal
+from carpool_eval.domain.real_world import OfficialCycle, RatingPhase, SpeedBand
 from carpool_eval.domain.sharing import CostSharingMethod
 from carpool_eval.domain.units import ConsumptionUnit, DistanceUnit, EnergyType, EnergyUnit
 
@@ -49,6 +51,15 @@ class ConsumptionInput:
     value: DecimalValue
     unit: ConsumptionUnit
     basis: ConsumptionBasis
+
+
+@dataclass(frozen=True, slots=True)
+class OfficialRatingInput:
+    """The test cycle behind an ``official_rating`` figure, with WLTP phase values (in the
+    consumption unit) when they are known."""
+
+    cycle: OfficialCycle
+    phases: Mapping[RatingPhase, DecimalValue] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,3 +98,15 @@ class EvaluationInput:
     additional_expenses: tuple[ExpenseInput, ...]
     occupancy: OccupancyInput
     advertised_price: AdvertisedPriceInput | None
+    official_rating: OfficialRatingInput | None = None
+    speed_profile: Mapping[SpeedBand, DecimalValue] | None = None
+    """Route distance in km per speed band."""
+    has_toll: bool | None = None
+    """True when the route provider reports a toll road; None when unknown."""
+
+    @property
+    def toll_missing(self) -> bool:
+        """The route has a toll road but no toll was entered: the total is known to be short."""
+        return self.has_toll is True and not any(
+            item.kind is ExpenseKind.TOLL for item in self.additional_expenses
+        )

@@ -31,6 +31,22 @@ describe('http lookup client', () => {
     });
   });
 
+  it('sends the location bias in the body and caches per bias', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(json({ places: [] })));
+    const api = createHttpLookupApi({ fetchFn, spacingMs: 0 });
+    const near = { lat: '36.879', lon: '10.3277' };
+    await api.searchPlaces('Ariana', 'en', signal(), near);
+    await api.searchPlaces('Ariana', 'en', signal());
+    await api.searchPlaces('Ariana', 'en', signal(), near);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(fetchFn.mock.calls[0]?.[1]).toMatchObject({
+      body: '{"query":"Ariana","language":"en","near":{"lat":"36.879","lon":"10.3277"}}',
+    });
+    expect(fetchFn.mock.calls[1]?.[1]).toMatchObject({
+      body: '{"query":"Ariana","language":"en"}',
+    });
+  });
+
   it.each([
     [404, 'no_route', 'no_route'],
     [429, 'rate_limited', 'rate_limited'],

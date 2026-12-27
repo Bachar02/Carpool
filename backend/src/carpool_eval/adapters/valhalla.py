@@ -1,7 +1,8 @@
 """Routes from Valhalla (``/route``, ``/trace_attributes``) on a 1 request/s budget (ADR-0010).
 
 Call order: the main route, then one "avoid motorways and tolls" preference request, then
-``/trace_attributes`` for the default and the avoid route. Only the first call can fail the
+``/trace_attributes`` for every route shown, alternatives included (until 2026-12-09
+alternatives were skipped, so they showed no road mix or speeds). Only the first call can fail the
 lookup. Later calls are optional: on any failure, or once ``ENRICHMENT_BUDGET_SECONDS`` have
 passed, what they would add is omitted. Nothing is estimated or filled in.
 
@@ -32,6 +33,7 @@ from carpool_eval.adapters.http import (
     parse_object,
 )
 from carpool_eval.domain.numbers import format_fixed, round_half_away
+from carpool_eval.domain.real_world import SpeedBand
 from carpool_eval.ports.providers import (
     Attribution,
     Coordinate,
@@ -44,7 +46,6 @@ from carpool_eval.ports.providers import (
     Route,
     RouteResults,
     RouteVariant,
-    SpeedBand,
     SpeedShare,
 )
 
@@ -64,7 +65,9 @@ OPTIONAL_TIMEOUT_SECONDS: Final = 5.0
 _NO_ROUTE_ERRORS: Final = (154, 170, 171, 442)
 _DISTANCE_TOLERANCE: Final = Fraction(1, 100)
 _DURATION_TOLERANCE: Final = Fraction(5, 100)
-_TRACE_LENGTH_TOLERANCE: Final = Fraction(5, 100)
+# Below the 5 % the evaluation accepts for a speed profile (calculation-spec §5.8), so rounding
+# each band never makes a route's own profile invalid.
+_TRACE_LENGTH_TOLERANCE: Final = Fraction(4, 100)
 _ROAD_CLASSES: Final = {
     "motorway": RoadCategory.MOTORWAY,
     "trunk": RoadCategory.MAJOR,
@@ -257,7 +260,7 @@ class ValhallaRouting:
         routes: list[Route] = []
         for trip in trips:
             route = trip.route
-            if route.variant is not RouteVariant.ALTERNATIVE and in_budget():
+            if in_budget():
                 breakdown, speeds = await self._trace(trip)
                 route = replace(route, road_breakdown=breakdown, speed_profile=speeds)
             routes.append(route)

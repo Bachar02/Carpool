@@ -1,74 +1,13 @@
 import type { ReactNode } from 'react';
 import { FormattedMessage } from 'react-intl';
-import type { ComparisonPosition, EvaluationResult } from '../../../api/types';
+import type { EvaluationResult } from '../../../api/types';
 import type { Powertrain } from '../../../api/lookups';
 import { comparisonPresentation } from '../presentation/comparison';
 import { POSITION_MESSAGES } from '../presentation/messageIds';
 import { NoteText, UnitLabel } from '../presentation/NoteText';
 import { Value, useFormat } from '../presentation/useFormat';
 import { ConfidenceBadge } from './ConfidenceBadge';
-
-const ZONES: readonly { position: ComparisonPosition; label: string }[] = [
-  { position: 'below_range', label: 'comparison.zone.below' },
-  { position: 'within_range', label: 'comparison.zone.within' },
-  { position: 'above_range', label: 'comparison.zone.above' },
-];
-
-/**
- * Three categorical zones with the advertised price in the zone named by `comparison.position`.
- * There is deliberately no proportional placement: that would need client arithmetic, and
- * distance from the range is not the headline (calculation-spec §10.2).
- */
-function ZoneScale({
-  position,
-  advertisedText,
-  rangeText,
-}: {
-  position: ComparisonPosition;
-  advertisedText: ReactNode;
-  rangeText: ReactNode;
-}) {
-  return (
-    <div className="zone-scale">
-      <p className="visually-hidden">
-        <FormattedMessage id="comparison.scale.label" />
-      </p>
-      <ol className="zone-scale__zones">
-        {ZONES.map((zone) => {
-          const active = zone.position === position;
-          return (
-            <li
-              key={zone.position}
-              className={`zone zone--${zone.position}${active ? ' zone--active' : ''}`}
-              aria-current={active ? 'true' : undefined}
-            >
-              <span className="zone__marker-slot">
-                {active ? (
-                  <span className="zone__marker">
-                    <FormattedMessage
-                      id="comparison.zone.marker"
-                      values={{ price: advertisedText }}
-                    />
-                  </span>
-                ) : null}
-              </span>
-              <span className="zone__bar" aria-hidden="true" />
-              <span className="zone__label">
-                <FormattedMessage id={zone.label} />
-                {zone.position === 'within_range' ? (
-                  <span className="zone__range">{rangeText}</span>
-                ) : null}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="zone-scale__note">
-        <FormattedMessage id="comparison.scale.note" />
-      </p>
-    </div>
-  );
-}
+import { PriceScale } from './PriceScale';
 
 function SideBySide({ advertised, estimated }: { advertised: ReactNode; estimated: ReactNode }) {
   return (
@@ -101,10 +40,8 @@ export function ComparisonCard({
   const { presentation } = context;
 
   let body: ReactNode;
-  let tone = 'neutral';
   switch (presentation.kind) {
     case 'not_requested':
-      tone = 'invite';
       body = (
         <>
           <p className="comparison__title">
@@ -177,10 +114,10 @@ export function ComparisonCard({
           <p className="comparison__title comparison__statement">
             <FormattedMessage id={POSITION_MESSAGES[presentation.position]} />
           </p>
-          <ZoneScale
-            position={presentation.position}
-            advertisedText={fmt.money(presentation.advertised)}
-            rangeText={fmt.range(presentation.range)}
+          <PriceScale
+            scale={result.comparison.scale}
+            advertised={fmt.money(presentation.advertised)}
+            range={fmt.range(presentation.range)}
           />
           {presentation.position === 'above_range' ? (
             <p>
@@ -193,8 +130,8 @@ export function ComparisonCard({
   }
 
   return (
-    <section className={`card comparison comparison--${tone}`} aria-labelledby="comparison-heading">
-      <h3 className="card__eyebrow" id="comparison-heading">
+    <section className="section comparison" aria-labelledby="comparison-heading">
+      <h3 className="section__title" id="comparison-heading">
         <FormattedMessage id="comparison.heading" />
       </h3>
       {body}
@@ -225,14 +162,11 @@ export function ComparisonCard({
           </div>
         </div>
       ) : null}
-      {context.showOfficialRatingNote ? (
+      {context.ratingNote === undefined ? null : (
         <p className="comparison__note">
-          <span className="comparison__note-title">
-            <FormattedMessage id="comparison.officialRating" />
-          </span>{' '}
-          <NoteText kind="assumption" note={{ code: 'official_rating_may_understate' }} />
+          <NoteText kind="assumption" note={context.ratingNote} />
         </p>
-      ) : null}
+      )}
     </section>
   );
 }

@@ -168,7 +168,10 @@ ASSUMPTION_ORDER: Final = (
     "energy_price_date_unknown",
     "consumption_constant_conditions",
     "consumption_band",
+    "route_speed_matched",
     "official_rating_may_understate",
+    "real_world_gap_applied",
+    "rating_already_adjusted",
     "ev_charging_losses_may_be_excluded",
 )
 LIMITATION_ORDER: Final = (
@@ -181,17 +184,24 @@ WARNING_ORDER: Final = (
     "official_rating_below_typical_range",
     "energy_price_stale",
     "energy_price_zero",
+    "toll_on_route_not_included",
 )
 BASE_FACTORS: Final = {
     "consumption_measured": "high",
     "consumption_official_rating": "medium",
     "consumption_estimate": "low",
 }
-CAP_FACTORS: Final = {"consumption_outside_typical_range": "low", "energy_price_stale": "medium"}
+CAP_FACTORS: Final = {
+    "consumption_outside_typical_range": "low",
+    "energy_price_stale": "medium",
+    "toll_not_included": "low",
+}
 CONFIDENCE_RANK: Final = {"low": 0, "medium": 1, "high": 2}
 STEP_ORDER: Final = (
     "distance_to_km",
     "consumption_to_canonical",
+    "route_rating",
+    "real_world_adjustment",
     "energy_quantity",
     "energy_price_to_canonical",
     "energy_cost",
@@ -199,6 +209,10 @@ STEP_ORDER: Final = (
     "trip_expenses",
     "contribution_per_passenger",
     "consumption_band",
+)
+OPTIONAL_STEPS: Final = frozenset({"route_rating", "real_world_adjustment"})
+PHASE_SHARES: Final = tuple(
+    f"{phase}_share_percent" for phase in ("low", "medium", "high", "extra_high")
 )
 ALWAYS_ASSUMPTIONS: Final = frozenset(
     {
@@ -337,8 +351,11 @@ def assert_conforms_evaluation_result(body: JsonObject) -> None:
 
     # Steps: order, echoes and formats.
     steps = calculation["steps"]
-    assert [step["formula_id"] for step in steps] == list(STEP_ORDER)
     params = {step["formula_id"]: step["params"] for step in steps}
+    assert [step["formula_id"] for step in steps] == [
+        name for name in STEP_ORDER if name not in OPTIONAL_STEPS or name in params
+    ]
+    _assert_rating_steps(body, params)
     assert params["distance_to_km"]["input_value"] == inputs["distance"]["value"]
     assert params["distance_to_km"]["input_unit"] == inputs["distance"]["unit"]
     assert params["consumption_to_canonical"]["input_value"] == inputs["consumption"]["value"]
@@ -409,6 +426,45 @@ def assert_conforms_evaluation_result(body: JsonObject) -> None:
     _assert_notes(body, divisor, band)
 
 
+def _assert_rating_steps(body: JsonObject, params: Mapping[str, JsonObject]) -> None:
+    """§5.8: each correction starts from the previous figure and the last one is what is used."""
+    inputs = body["inputs_used"]
+    rating = inputs.get("official_rating")
+    figure = params["consumption_to_canonical"]["canonical_value"]
+    matched = rating is not None and "phases" in rating and "speed_profile" in inputs
+    assert ("route_rating" in params) == matched
+    if matched:
+        route = params["route_rating"]
+        assert route["rated_value"] == figure
+        assert all(decimal_places(route[key]) == 1 for key in PHASE_SHARES)
+        total = sum((decimal_value(route[key]) for key in PHASE_SHARES), Fraction(0))
+        assert abs(total - 100) <= Fraction(1, 5)
+        figure = route["route_value"]
+    if "real_world_adjustment" in params:
+        gap = params["real_world_adjustment"]
+        assert rating is not None
+        assert gap["cycle"] == rating["cycle"] == "wltp"
+        assert gap["input_value"] == figure
+        assert decimal_value(gap["gap_percent"]) > 0
+        figure = gap["adjusted_value"]
+    assert decimal_places(figure) == 2
+    assert body["calculation"]["consumption_canonical"]["value"] == figure
+
+
+def _assert_scale(comparison: JsonObject, presented: JsonObject) -> None:
+    """§10.4: drawing positions in range order, with the largest value at 80 %."""
+    amount = decimal_value(comparison["advertised_price"]["amount"])
+    everything_zero = amount == 0 and decimal_value(presented["high"]) == 0
+    assert ("scale" in comparison) == (not everything_zero)
+    if everything_zero:
+        return
+    scale = {key: decimal_value(text) for key, text in comparison["scale"].items()}
+    assert all(decimal_places(text) == 1 for text in comparison["scale"].values())
+    assert 0 <= scale["low_percent"] <= scale["point_percent"] <= scale["high_percent"]
+    assert 80 in {scale["high_percent"], scale["advertised_percent"]}
+    assert all(value <= 80 for value in scale.values())
+
+
 def _assert_comparison(body: JsonObject, minor_units: int) -> None:
     comparison = body["comparison"]
     advertised = body["inputs_used"].get("advertised_price")
@@ -435,6 +491,7 @@ def _assert_comparison(body: JsonObject, minor_units: int) -> None:
     assert comparison["position"] == expected_position, (
         "position disagrees with the presented range"
     )
+    _assert_scale(comparison, presented)
 
 
 def _assert_confidence(confidence: JsonObject, basis: str) -> None:
@@ -470,9 +527,19 @@ def _assert_notes(body: JsonObject, divisor: int, band: JsonObject) -> None:
     assert ("energy_price_date_unknown" in assumptions) == (
         "observed_on" not in inputs["energy_price"]
     )
-    assert ("official_rating_may_understate" in assumptions) == (
-        inputs["consumption_basis"] == "official_rating"
-    )
+    rating_notes = {
+        "official_rating_may_understate",
+        "real_world_gap_applied",
+        "rating_already_adjusted",
+    } & set(assumptions)
+    assert len(rating_notes) == (inputs["consumption_basis"] == "official_rating")
+    steps = {step["formula_id"]: step["params"] for step in body["calculation"]["steps"]}
+    assert ("route_speed_matched" in assumptions) == ("route_rating" in steps)
+    assert ("real_world_gap_applied" in assumptions) == ("real_world_adjustment" in steps)
+    if "real_world_adjustment" in steps:
+        assert by_code["real_world_gap_applied"]["params"] == {
+            "gap_percent": steps["real_world_adjustment"]["gap_percent"]
+        }
     assert ("ev_charging_losses_may_be_excluded" in assumptions) == (
         inputs["energy_type"] == "electricity"
     )
@@ -498,6 +565,9 @@ def _assert_notes(body: JsonObject, divisor: int, band: JsonObject) -> None:
         "consumption_outside_typical_range" in factors
     )
     assert ("energy_price_stale" in warnings) == ("energy_price_stale" in factors)
+    toll_missing = inputs.get("has_toll") is True and not has_toll
+    assert ("toll_on_route_not_included" in warnings) == toll_missing
+    assert ("toll_not_included" in factors) == toll_missing
     assert ("energy_price_zero" in warnings) == (
         decimal_value(inputs["energy_price"]["amount"]) == 0
     )

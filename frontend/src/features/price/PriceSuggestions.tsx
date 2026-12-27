@@ -153,7 +153,7 @@ export function PriceSuggestions({
             ) : null}
             <div className="found__actions">
               {inUse ? (
-                <span className="badge badge--accent" role="status">
+                <span className="tag tag--accent" role="status">
                   <FormattedMessage id="price.inUse" />
                 </span>
               ) : (

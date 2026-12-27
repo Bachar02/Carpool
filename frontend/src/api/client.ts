@@ -101,9 +101,23 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * `fetch` implementation of {@link EvaluationApi}. 200 bodies are trusted to match the contract
- * (the backend is validated against it by contract tests); they are not re-validated here.
+ * Whether a 200 body has the parts the page cannot do without. The backend's own contract tests
+ * check the rest; this only keeps another service's JSON (a proxy, a wrong deployment) or a
+ * truncated body from being shown as a result.
  */
+function hasShape(
+  body: unknown,
+  objects: readonly string[],
+  arrays: readonly string[],
+): body is Record<string, unknown> {
+  return (
+    isJsonObject(body) &&
+    objects.every((key) => isJsonObject(body[key])) &&
+    arrays.every((key) => Array.isArray(body[key]))
+  );
+}
+
+/** `fetch` implementation of {@link EvaluationApi}. */
 export function createHttpEvaluationApi(options: HttpEvaluationApiOptions = {}): EvaluationApi {
   const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -117,7 +131,15 @@ export function createHttpEvaluationApi(options: HttpEvaluationApiOptions = {}):
       });
       if (raw.kind !== 'response') return raw;
 
-      if (raw.status === 200 && raw.contentType === 'application/json' && isJsonObject(raw.body)) {
+      if (
+        raw.status === 200 &&
+        raw.contentType === 'application/json' &&
+        hasShape(
+          raw.body,
+          ['inputs_used', 'calculation', 'estimate', 'comparison', 'confidence'],
+          ['assumptions', 'limitations', 'warnings'],
+        )
+      ) {
         return { kind: 'ok', origin: 'http', result: raw.body as unknown as EvaluationResult };
       }
       const outcome = asProblemOutcome(raw);
@@ -138,7 +160,15 @@ export function createHttpEvaluationApi(options: HttpEvaluationApiOptions = {}):
       });
       if (raw.kind !== 'response') return raw;
 
-      if (raw.status === 200 && raw.contentType === 'application/json' && isJsonObject(raw.body)) {
+      if (
+        raw.status === 200 &&
+        raw.contentType === 'application/json' &&
+        hasShape(
+          raw.body,
+          ['defaults', 'bounds'],
+          ['energy_types', 'currencies', 'consumption_units', 'consumption_bases'],
+        )
+      ) {
         return { kind: 'ok', origin: 'http', data: raw.body as unknown as ReferenceData };
       }
       return asProblemOutcome(raw);

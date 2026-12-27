@@ -52,9 +52,9 @@ class ErrorCollector:
 
 def validate_place_search(
     raw: Mapping[str, object],
-) -> tuple[str, SearchLanguage] | ValidationFailure:
+) -> tuple[str, SearchLanguage, Coordinate | None] | ValidationFailure:
     errors = ErrorCollector()
-    errors.unknown(raw, ("query", "language"))
+    errors.unknown(raw, ("query", "language", "near"))
     query = raw.get("query")
     if "query" not in raw:
         errors.add(Code.REQUIRED, "query")
@@ -69,9 +69,10 @@ def validate_place_search(
         errors.add(Code.INVALID_TYPE, "language")
     elif language not in {member.value for member in SearchLanguage}:
         errors.add(Code.UNSUPPORTED_VALUE, "language")
+    near = _coordinate(raw, "near", errors) if "near" in raw else None
     if errors or not isinstance(query, str) or not isinstance(language, str):
         return errors.failure()
-    return query, SearchLanguage(language)
+    return query, SearchLanguage(language), near
 
 
 def _coordinate(raw: Mapping[str, object], name: str, errors: ErrorCollector) -> Coordinate | None:

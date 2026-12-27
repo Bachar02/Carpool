@@ -43,6 +43,7 @@ export function buildRequest(form: FormState): BuildResult {
     source: USER_ENTERED,
   }));
 
+  const { officialCycle, officialPhases } = form;
   const request: EvaluationRequest = {
     trip: {
       distance: {
@@ -50,6 +51,8 @@ export function buildRequest(form: FormState): BuildResult {
         unit: form.distanceUnit,
         source: form.distanceSource ?? USER_ENTERED,
       },
+      ...(form.speedProfile === undefined ? {} : { speed_profile: form.speedProfile }),
+      ...(form.hasToll === undefined ? {} : { has_toll: form.hasToll }),
     },
     vehicle: {
       energy_type: form.energyType,
@@ -59,6 +62,14 @@ export function buildRequest(form: FormState): BuildResult {
         source: form.consumptionSource ?? USER_ENTERED,
       },
       consumption_basis: form.consumptionBasis,
+      ...(form.consumptionBasis !== 'official_rating' || officialCycle === null
+        ? {}
+        : {
+            official_rating: {
+              cycle: officialCycle,
+              ...(officialPhases === undefined ? {} : { phases: officialPhases }),
+            },
+          }),
     },
     energy_price: {
       amount: priceAmount,

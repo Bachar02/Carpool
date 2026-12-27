@@ -1,6 +1,8 @@
-# Calculation Specification — Methodology v1.0.0
+# Calculation Specification — Methodology v1.1.0
 
-**Status:** M0 final. Approved by the product owner on 2026-12-03, including the numerical limits (§5.6) and the occupancy definition (§7, decision D12). All product-owner decisions are recorded in §13.
+**1.1.0 (2026-12-27, [ADR-0012](../adr/0012-realistic-consumption.md))** adds §5.8 (official ratings) and §10.4 (drawing positions), two optional steps and new codes. A request without the new fields is calculated exactly as in 1.0.0.
+
+**Status:** 1.0.0 M0 final. Approved by the product owner on 2026-12-03, including the numerical limits (§5.6) and the occupancy definition (§7, decision D12). All product-owner decisions are recorded in §13.
 **Owner:** Agent 3 (Backend/Domain) is accountable from M1. Agent 1 drafted it in M0. Changes that affect the contract need Agent 1. Changes to pricing semantics need the product owner. Agent 5 verifies independently.
 **Contract:** [contracts/openapi.yaml](../../contracts/openapi.yaml). **Fixtures:** [contracts/fixtures/evaluations/](../../contracts/fixtures/evaluations/), the normative examples (§15).
 
@@ -117,6 +119,9 @@ The server validates everything at the API boundary in **strict mode**: no type 
 | any decimal string | full match of §3.5 | `invalid_decimal` |
 | `trip.distance.value` | `0 < km ≤ 20 000` after conversion (zero is rejected, decision D10) | `value_out_of_range` |
 | `vehicle.consumption.value` | `> 0`; after conversion, liquid `0.5–100` L/100 km, electric `1–200` kWh/100 km | `value_out_of_range` |
+| `trip.speed_profile` | optional; ≤ 4 rows, each speed band once; the total is within 5 % of the distance | `too_many_items` / `unsupported_value` / `value_out_of_range` |
+| `trip.has_toll` | optional boolean | `invalid_type` |
+| `vehicle.official_rating` | optional; only with basis `official_rating`; `phases` only with cycle `wltp`, each in the consumption's unit and range | `unsupported_value` / `value_out_of_range` |
 | `energy_price.amount` | `0 ≤ p ≤ 10 000 000` (≤ 6 dp via pattern) | `value_out_of_range` |
 | `energy_price.observed_on` | optional date; `≤ evaluation_date + 1 day` (§11.1) | `date_in_future` |
 | `additional_expenses` | ≤ 10 items | `too_many_items` |
@@ -139,6 +144,8 @@ Upper bounds are chosen so that every output fits the 12-integer-digit output pa
 | Liquid | 2–25 L/100 km (inclusive) | `consumption_outside_typical_range` |
 | Electric | 8–40 kWh/100 km (inclusive) | `consumption_outside_typical_range` |
 
+The figure tested is the one entered, before any correction of §5.8.
+
 Rules, applied in this order:
 
 1. **Official rating below the liquid typical minimum (decision D11).** If the energy type is liquid, `consumption_basis` is `official_rating`, and the canonical consumption is **< 2 L/100 km**, the result carries the warning `official_rating_below_typical_range` *instead of* `consumption_outside_typical_range`. It adds **no confidence factor and no cap**; confidence stays at the `official_rating` base (`medium`). Such ratings are typical of plug-in hybrids, whose test-cycle figures assume a charged battery and rarely hold on a long trip. The warning explains this; the client copy must not imply the driver is at fault.
@@ -153,16 +160,17 @@ The warning parameters (both warnings) give the typical range **in the user's in
 | `consumption_basis` | Meaning | Band (lower / upper) | Base confidence |
 |---|---|---|---|
 | `measured` | Driver's own real-world average (trip computer, fill-up log) | −10 % / +10 % | `high` |
-| `official_rating` | Official / manufacturer rating (e.g. WLTP, EPA) | −10 % / +20 % | `medium` |
+| `official_rating` | Official / manufacturer rating, test cycle or gap not known | −10 % / +20 % | `medium` |
+| `official_rating` with a known cycle and gap (§5.8) | WLTP (gasoline, diesel, electricity) or EPA label | −15 % / +15 % | `medium` |
 | `estimate` | User's rough estimate | −20 % / +20 % | `low` |
 
-`category_typical` is reserved for M2. The band values were **approved by the product owner on 2026-12-03**. They are still not empirically validated and must be revisited when real trip data exists (risk R-03). The official band is skewed upward because official test-cycle figures commonly understate real-world consumption; no single correction factor is applied.
+`category_typical` is reserved for M2. The band values were **approved by the product owner on 2026-12-03**. They are still not empirically validated and must be revisited when real trip data exists (risk R-03). The official band is skewed upward because official test-cycle figures commonly understate real-world consumption. It is used only when §5.8 cannot correct for that.
 
 ### 5.4 Validation phases and error precedence
 
 1. **Phase 1, structural (per field):** `unknown_field`, `required`, `invalid_type`, `unsupported_value`, `too_many_items`, `invalid_decimal`, `unknown_currency`.
 2. **Phase 2, field semantics:** `value_out_of_range` (distance; prices; expenses), `too_many_decimal_places`, `date_in_future`. Runs only on fields that passed phase 1.
-3. **Phase 3, cross-field:** `unit_incompatible_with_energy_type`, then consumption range after conversion (`value_out_of_range` on `/vehicle/consumption/value`), then `currency_mismatch` (one error per expense whose currency differs from the energy-price currency, at `/additional_expenses/{i}/currency`). Runs **only if phases 1–2 produced no errors** (fixture X16).
+3. **Phase 3, cross-field:** `unit_incompatible_with_energy_type`, then consumption range after conversion (`value_out_of_range` on `/vehicle/consumption/value`), then the rating and speed-profile rules of §5.8, then `currency_mismatch` (one error per expense whose currency differs from the energy-price currency, at `/additional_expenses/{i}/currency`). Runs **only if phases 1–2 produced no errors** (fixture X16).
 
 Additional precedence rules (review Q-29):
 
@@ -226,6 +234,43 @@ Derived guarantee: at the maxima of L1, L4, L6, L7, L8 and L9, the largest outpu
 
 Each externally meaningful input (distance, consumption, energy price, each expense) carries `source: {kind, provider_id?, retrieved_at?}` with `kind ∈ {user_entered, provider}`. In v1 the server trusts the client's claim. This is acceptable only because results are neither stored nor shared (risk R-06). Provider freshness (`retrieved_at`) rules are defined with the M2 lookups; v1 does not use `retrieved_at` for confidence.
 
+### 5.8 Official ratings (1.1.0)
+
+An official rating becomes the consumption used in up to two steps. Both are exact, and both are left out when their inputs are missing.
+
+**Route match** (step `route_rating`). Needs `official_rating.phases` and `trip.speed_profile`.
+
+| Speed band of the route | WLTP phase |
+|---|---|
+| `under_30` | `low` |
+| `30_to_60` | `medium` |
+| `60_to_90` | `high` |
+| `over_90` | `extra_high` |
+
+`share(phase) = km in its band ÷ Σ km in the profile`, and `route_rating = Σ share(phase) × canonical(phase)`. It replaces the combined rating.
+
+**Real-world gap** (step `real_world_adjustment`). `consumption = rating × (1 + gap ÷ 100)`.
+
+| Cycle | Energy | Gap | Band | Assumption code |
+|---|---|---|---|---|
+| `wltp` | gasoline | 20.4 % | ±15 % | `real_world_gap_applied` |
+| `wltp` | diesel | 16.7 % | ±15 % | `real_world_gap_applied` |
+| `wltp` | electricity | 22 % | ±15 % | `real_world_gap_applied` |
+| `wltp` | LPG | none published | −10 % / +20 % | `official_rating_may_understate` |
+| `epa_label` | any | 0 (already adjusted, no step) | ±15 % | `rating_already_adjusted` |
+| not given | any | none | −10 % / +20 % | `official_rating_may_understate` |
+
+Sources and reasons: ADR-0012. The gaps are averages over many cars. They do not hold for plug-in hybrids, whose real use is several times their rating: the warning of §5.2 rule 1 still applies to those.
+
+Validation, in phase 3 (after phases 1 and 2 are clean):
+
+- `official_rating` with another basis gives `unsupported_value` at `/vehicle/official_rating`; nothing else in it is then checked.
+- `phases` with `epa_label` gives `unsupported_value` at `/vehicle/official_rating/phases`.
+- A phase outside the hard range gives `value_out_of_range` at that phase. It is skipped when the consumption unit does not fit the energy type.
+- A profile whose total is zero or more than 5 % away from the distance gives `value_out_of_range` at `/trip/speed_profile`, even when it is not used.
+
+In phase 1, a band given twice gives `unsupported_value` at the second `speed_band`, and more than 4 rows gives `too_many_items` (the rows are then not validated).
+
 ## 6. Core calculation
 
 All values are exact rationals in canonical units.
@@ -234,6 +279,8 @@ All values are exact rationals in canonical units.
 |---|---|---|
 | `distance_to_km` | `distance_km = to_km(distance)` | `input_value`, `input_unit`, `distance_km` |
 | `consumption_to_canonical` | `consumption = to_canonical(c)` | `input_value`, `input_unit`, `canonical_value`, `canonical_unit` |
+| `route_rating` (only if applied) | §5.8 | `rated_value`, `route_value`, `unit`, `low_share_percent`, `medium_share_percent`, `high_share_percent`, `extra_high_share_percent` |
+| `real_world_adjustment` (only if applied) | §5.8 | `cycle`, `input_value`, `gap_percent`, `adjusted_value`, `unit` |
 | `energy_quantity` | `energy_quantity = distance_km × consumption ÷ 100` | `distance_km`, `consumption`, `consumption_unit`, `energy_quantity`, `energy_unit` |
 | `energy_price_to_canonical` | `unit_price = to_canonical_price(p)` | `input_amount`, `input_per_unit`, `canonical_amount`, `canonical_per_unit`, `currency` |
 | `energy_cost` | `energy_cost = energy_quantity × unit_price` | `energy_quantity`, `energy_unit`, `unit_price`, `energy_cost`, `currency` |
@@ -242,7 +289,7 @@ All values are exact rationals in canonical units.
 | `contribution_per_passenger` | `contribution = trip_expenses ÷ divisor` (§7) | `trip_expenses`, `divisor`, `contribution`, `currency` |
 | `consumption_band` | band per §5.3 | `basis`, `lower_pct`, `upper_pct` |
 
-- `calculation.steps` lists all nine steps, **always, in this order**. All params are strings. `input_*` values echo the request exactly. The canonical formula text for each `formula_id` is above; clients localize it.
+- `calculation.steps` lists the steps **in this order**. Nine are always present; the two marked "only if applied" are left out otherwise. `calculation.consumption_canonical` is the consumption used, after §5.8. All params are strings. `input_*` values echo the request exactly. The canonical formula text for each `formula_id` is above; clients localize it.
 - Displayed step values are rounded independently, so recomputing from them may differ in the last digit (§9.1).
 - The energy quantity is also reported in the user's price unit (`energy_quantity ÷ litres per price unit`).
 
@@ -296,7 +343,8 @@ All rounding starts from exact values. "Half-up" means **round half away from ze
 | Money | currency minor units (EUR `"40.95"`, JPY `"630"`, KWD `"1.781"`) | half-up |
 | Canonical energy price | 6 (`"0.951030"`) | half-up |
 | Quantities (km, L, kWh, consumption) | 2 (`"350.00"`) | half-up |
-| Percentages, counts, divisors, age in days | integer (`"20"`, `"3"`) | exact |
+| Band percentages, counts, divisors, age in days | integer (`"20"`, `"3"`) | exact |
+| Gap, phase shares and drawing positions, in percent | 1 (`"20.4"`) | half-up |
 
 Each value is rounded independently, so displayed parts may not sum to the displayed total. The UI must not "fix" this.
 
@@ -354,6 +402,10 @@ The field `advertised_total_all_passengers` is **removed permanently** (decision
 - When the energy cost is zero (free charging) and the trip expenses are zero, any positive advertised price is `above_range`. The copy must explain that the estimate covers only the listed trip expenses.
 - Additional-expense inputs must tell users not to enter fuel or charging there, to prevent double counting.
 
+### 10.4 Drawing positions (1.1.0)
+
+With status `compared`, `scale` gives the presented low, point and high and the advertised price as percentages of one axis. The axis starts at 0 and ends at 1.25 × max(presented high, advertised), so the largest value is always at 80 %. It is for drawing only and is never shown as a number. It is left out when everything is zero.
+
 ## 11. Confidence and explanation codes
 
 The response carries **codes plus typed params**, never localized prose. The contract enumerates every code and its params, and clients map them to localized text.
@@ -367,6 +419,7 @@ The response carries **codes plus typed params**, never localized prose. The con
 | `consumption_measured` / `consumption_official_rating` / `consumption_estimate` | Base level per §5.3 (always present, first) |
 | `consumption_outside_typical_range` | Caps at `low` |
 | `energy_price_stale` | Caps at `medium` |
+| `toll_not_included` | Caps at `low`: `trip.has_toll` is true and no `toll` expense is given |
 
 Date rules:
 
@@ -390,7 +443,10 @@ Confidence describes how reliable the inputs are. It is not a statistical probab
 | assumption | `energy_price_date_unknown` | no `observed_on` | — |
 | assumption | `consumption_constant_conditions` | always | — |
 | assumption | `consumption_band` | always | `basis`, `lower_pct`, `upper_pct` |
-| assumption | `official_rating_may_understate` | basis `official_rating` | — |
+| assumption | `route_speed_matched` | route match applied (§5.8) | — |
+| assumption | `official_rating_may_understate` | basis `official_rating`, no gap known (§5.8) | — |
+| assumption | `real_world_gap_applied` | WLTP gap applied (§5.8) | `gap_percent` |
+| assumption | `rating_already_adjusted` | cycle `epa_label` (§5.8) | — |
 | assumption | `ev_charging_losses_may_be_excluded` | `electricity` | — |
 | limitation | `excludes_vehicle_operating_costs` | always | — |
 | limitation | `no_tolls_included` | no `toll` expense supplied | — |
@@ -399,6 +455,7 @@ Confidence describes how reliable the inputs are. It is not a statistical probab
 | warning | `official_rating_below_typical_range` | §5.2 rule 1 | `typical_min`, `typical_max`, `unit` (input unit) |
 | warning | `energy_price_stale` | §11.1 | `observed_on`, `age_days` |
 | warning | `energy_price_zero` | energy price = 0 | — |
+| warning | `toll_on_route_not_included` | `trip.has_toll` is true and no `toll` expense is given | — |
 
 Adding a code is a contract minor-version change plus new frontend translations.
 
@@ -499,6 +556,13 @@ The fixtures in `contracts/fixtures/evaluations/` are normative. Each contains t
 | E29 | E11 evaluated at 00:00:00Z the next day (32 days) | 40.95 | 40.95 | 13.65 | 12–16 (1) | not_requested | medium (stale cap) |
 | E30 | 100 km · **exactly 2 L/100 km official** · 1.80 EUR/L · 2 occupants incl. | 3.60 | 3.60 | 1.80 | 1.6–2.2, pt 1.8 (0.1) | not_requested | medium; no warning (inclusive bound) |
 | E31 | 100 km diesel · 50.01 km/L official · 1.60 EUR/L · 2 occupants incl. · price 63 days old | 3.20 | 3.20 | 1.60 | 1.4–2.0, pt 1.6 (0.1) | not_requested | medium; warnings `official_rating_below_typical_range` (4.00–50.00 km_per_l) then stale |
+| E32 | 400 km · 5.0 L/100 km WLTP gasoline (used: 6.02) · 2.00 EUR/L · 4 occupants incl. · adv 12.00 | 48.16 | 48.16 | 12.04 | 10–14, pt 12 (1) | within, −0.04 | medium |
+| E33 | 400 km · 4.8 L/100 km WLTP diesel with phases, 75 % motorway (route 5.04, used 5.88) · 1.70 EUR/L · 3 occupants incl. · adv 15.00 · toll road, no toll entered | 40.00 | 40.00 | 13.33 | 11–16, pt 13 (1) | within, +1.67 | low (toll cap) |
+| E34 | 200 mi · 32 mpg_us EPA label · 3.20 USD/gal_us · toll 6.50 · 2 occupants incl. · adv 20.00 | 20.00 | 26.50 | 13.25 | 11–15, pt 13 (1) | above, +6.75 | medium |
+| E35 | 300 km · 165 Wh/km WLTP (used 20.13 kWh/100 km) · 0.25 EUR/kWh · 3 occupants incl. | 15.10 | 15.10 | 5.03 | 4.2–5.8, pt 5.0 (0.1) | not_requested | medium |
+| E36 | 50 km town route · 7.5 L/100 km WLTP LPG with phases (route 8.50, no gap) · 1.00 EUR/L · 2 occupants incl. · adv 3.00 | 4.25 | 4.25 | 2.13 | 1.9–2.6, pt 2.1 (0.1) | above, +0.88 | medium |
+
+Validation fixtures X24–X29 cover the rules of §5.8.
 
 Validation fixtures X01–X23 (with E4 and E6) cover every 422 error code and the precedence rules of §5.4: X17/X18 occupants 9 and 1; X19 an unknown currency skips the decimal-places check; X20 an impossible date; X21 `null`; X22 a provider field on a user source; X23 `too_many_items` suppresses item errors. R01 is the expected `GET /v1/reference` body.
 
@@ -506,6 +570,11 @@ Validation fixtures X01–X23 (with E4 and E6) cover every 422 error code and th
 
 350 × 6.5 ÷ 100 = 22.75 L; × 1.80 = 40.95 EUR; 3 occupants including the driver, `equal_including_driver` → ÷ 3 = 13.65.
 Band −10 %/+20 %: 12.285 – 16.38. Step = 10^(1−1) = 1 → 12 – 17, point 14. 15.00 ∈ [12, 17] → `within_range`.
+
+### Hand-check of E33
+
+Shares: 10, 30, 60 and 300 of 400 km = 2.5, 7.5, 15 and 75 %. Route rating = 0.025 × 6.0 + 0.075 × 4.8 + 0.15 × 4.2 + 0.75 × 5.2 = 5.04. With the diesel gap: 5.04 × 1.167 = 5.88168 L/100 km.
+400 km → 23.52672 L × 1.70 = 39.995424 EUR ÷ 3 = 13.331808. Band ±15 %: 11.33–15.33 → 11–16, point 13.
 
 ### Hand-check of E19 (why exact arithmetic matters)
 

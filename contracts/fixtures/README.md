@@ -16,8 +16,8 @@ Consumers:
 
 | Prefix | Meaning |
 |---|---|
-| `e01`–`e31` (except `e04`, `e06`) | HTTP 200. `expected` is the **complete response body**. |
-| `e04`, `e06`, `x01`–`x23` | HTTP 422 validation cases, one or more per error code and precedence rule (calculation-spec §5.4). `e04` (zero distance) became a 422 with decision D10; its ID is kept so the E-series stays stable. |
+| `e01`–`e36` (except `e04`, `e06`) | HTTP 200. `expected` is the **complete response body**. |
+| `e04`, `e06`, `x01`–`x29` | HTTP 422 validation cases, one or more per error code and precedence rule (calculation-spec §5.4). `e04` (zero distance) became a 422 with decision D10; its ID is kept so the E-series stays stable. |
 | `r01` | Expected `GET /v1/reference` body (see below). |
 
 ## Format

@@ -18,6 +18,7 @@ from typing import Any, Final
 
 from carpool_eval.domain.numbers import is_decimal_string
 from carpool_eval.domain.prediction import Powertrain
+from carpool_eval.domain.real_world import OfficialCycle, RatingPhase
 from carpool_eval.domain.units import ConsumptionUnit, EnergyType, EnergyUnit
 from carpool_eval.ports.providers import (
     Market,
@@ -34,6 +35,9 @@ _PROVIDERS: Final = {"us": "us_epa", "fr": "fr_ademe"}
 # Download time of the committed snapshot (docs/data/lookup-snapshots.md). It applies only while
 # a market's ``retrieved_on`` is that day and its entry gives no ``retrieved_at`` of its own.
 _SNAPSHOT_RETRIEVED_AT: Final = datetime(2026, 12, 4, 15, 32, 9, tzinfo=UTC)
+# Test procedure behind each dataset's ratings.
+_CYCLES: Final = {"us": OfficialCycle.EPA_LABEL, "fr": OfficialCycle.WLTP}
+_PRICE_FILES: Final = ("energy-prices.json", "electricity-prices.json")
 _MARKET_ID: Final = re.compile(r"[a-z]{2,8}")
 _PROVIDER_ID: Final = re.compile(r"[a-z0-9_.-]+")
 _CURRENCY: Final = re.compile(r"[A-Z]{3}")
@@ -94,7 +98,18 @@ def _retrieved_at(item: Mapping[str, Any], retrieved_on: date) -> datetime:
     return datetime.combine(retrieved_on, datetime.min.time(), tzinfo=UTC)
 
 
-def _variant(item: Mapping[str, Any], provenance: Provenance) -> VehicleVariant:
+def _phases(rating: Mapping[str, Any]) -> dict[RatingPhase, str] | None:
+    phases = rating.get("phases")
+    if phases is None:
+        return None
+    if not isinstance(phases, dict) or set(phases) != {phase.value for phase in RatingPhase}:
+        raise ValueError("phases")
+    return {phase: _decimal(phases, phase.value) for phase in RatingPhase}
+
+
+def _variant(
+    item: Mapping[str, Any], provenance: Provenance, cycle: OfficialCycle | None
+) -> VehicleVariant:
     year = item.get("model_year")
     if year is not None and type(year) is not int:
         raise ValueError("model_year")
@@ -108,7 +123,10 @@ def _variant(item: Mapping[str, Any], provenance: Provenance) -> VehicleVariant:
         unit = ConsumptionUnit(_text(rating, "unit"))
         if energy_type is not None and unit.carrier is not energy_type.carrier:
             raise ValueError("consumption unit")
-        consumption = RatedConsumption(_decimal(rating, "value"), unit)
+        phases = _phases(rating)
+        if phases is not None and cycle is not OfficialCycle.WLTP:
+            raise ValueError("phases")
+        consumption = RatedConsumption(_decimal(rating, "value"), unit, cycle, phases)
     return VehicleVariant(
         id=_text(item, "id"),
         label=_text(item, "label"),
@@ -129,7 +147,7 @@ def _load_vehicles(path: Path, market: Market, retrieved_at: datetime) -> _Index
     for position, item in enumerate(_read_json(path)):
         try:
             make, model = _text(item, "make"), _text(item, "model")
-            variant = _variant(item, provenance)
+            variant = _variant(item, provenance, _CYCLES.get(market.id))
         except ValueError as exc:
             raise SnapshotError(f"{path.name} entry {position}: invalid ({exc}).") from None
         index.setdefault(make, {}).setdefault(model, []).append(variant)
@@ -230,9 +248,11 @@ def _price(item: Mapping[str, Any]) -> tuple[tuple[str, EnergyType], PriceRefere
 class SnapshotEnergyPrices:
     def __init__(self, directory: Path) -> None:
         self._prices: dict[tuple[str, EnergyType], list[PriceReference]] = {}
-        path = directory / "energy-prices.json"
-        if not path.is_file():
-            return
+        for name in _PRICE_FILES:
+            if (directory / name).is_file():
+                self._load(directory / name)
+
+    def _load(self, path: Path) -> None:
         for position, item in enumerate(_read_json(path)):
             try:
                 key, reference = _price(item)

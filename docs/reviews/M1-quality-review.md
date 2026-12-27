@@ -183,6 +183,7 @@ fails for the stated reason.
 | Q-58 | Open: product-owner decision | Unchanged (R-15). |
 | Q-59 | **Fixed for keys**; values: see Q-98 | A valid surrogate pair in a key is an ordinary `unknown_field` (`/😀`). A reversed pair, a lone-surrogate key nested in a known object and one inside an array item all give 400; raw UTF-8-encoded surrogate bytes give 400. A lone surrogate in a currency, decimal or date value gives the oracle's field error, with no 500. |
 | Q-60 | Noted | Unchanged; still pinned by the wave-2 test. |
+| Q-60 | Resolved (2026-12-09) | Unknown field names are now logged as `?` (decision SEC-02 in [M4a-security-privacy-review.md](M4a-security-privacy-review.md)); the pinning test became `test_request_log_masks_unknown_field_names`. |
 | Q-61 | **Fixed** | Clock and `observed_on` combinations at 0001-01-01 and 9999-12-31 (including the staleness boundary 31/32 days after 0001-01-01, and 9999-12-30/31 against a 9999-12-31 clock) all give the oracle's result. The **oracle** had the same overflow (`evaluation_date + 1 day`); it now compares a day difference (`oracle.py`, my file). |
 | Q-88 | **Partially fixed**: items 2–6 done; item 1 (type-aware rule) not done | Destructuring, `JSON.parse`, `globalThis.*`, libraries and bitwise forms are now caught. New bypasses: Q-100. |
 | Q-89 | **Fixed** | `src/i18n/catalogues.test.ts` present and passing inside `npm run check`. Not adversarially probed beyond that. |

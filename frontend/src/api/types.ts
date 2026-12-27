@@ -16,6 +16,9 @@ export type EnergyType = Schemas['EnergyType'];
 export type ConsumptionBasis = Schemas['ConsumptionBasis'];
 export type CostSharingMethod = Schemas['CostSharingMethod'];
 export type ExpenseKind = Schemas['ExpenseKind'];
+export type OfficialRating = Schemas['OfficialRating'];
+export type OfficialCycle = OfficialRating['cycle'];
+export type SpeedProfile = Schemas['SpeedProfile'];
 export type SourceKind = Schemas['Source']['kind'];
 export type ExpenseInput = Schemas['ExpenseInput'];
 export type PresentedRange = Schemas['PresentedRange'];
@@ -34,6 +37,8 @@ export type CalculationStep = EvaluationResult['calculation']['steps'][number];
 export type FormulaId = CalculationStep['formula_id'];
 
 /** The problem body exactly as the contract (openapi.yaml) defines it. */
+/** Drawing positions for the price comparison (calculation-spec §10.4). */
+export type PriceScale = NonNullable<EvaluationResult['comparison']['scale']>;
 export type ContractProblem = Schemas['Problem'];
 export type ProblemCode = ContractProblem['code'];
 export type KnownFieldError = NonNullable<ContractProblem['errors']>[number];

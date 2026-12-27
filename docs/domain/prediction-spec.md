@@ -1,6 +1,6 @@
 # Consumption prediction specification (experimental)
 
-Implements [ADR-0011](../adr/0011-consumption-prediction.md) and `contracts/predictions.openapi.yaml`. Code: `backend/src/carpool_eval/domain/prediction.py`. It is separate from methodology v1 and never changes an evaluation.
+Implements [ADR-0011](../adr/0011-consumption-prediction.md) and `contracts/predictions.openapi.yaml`. Code: `backend/src/carpool_eval/domain/prediction.py`. It is separate from the evaluation method and never changes an evaluation. The web app no longer calls it ([ADR-0012](../adr/0012-realistic-consumption.md)); the endpoint stays available.
 
 All arithmetic is exact (`Fraction`). Rounding is half away from zero and only on output: consumption, energy and range 2 decimals; speed and effect percentages 1 decimal.
 
@@ -51,7 +51,7 @@ The whole file is rejected (predictions become `model_not_available`, with a war
 
 ## Use of the figure
 
-The client may evaluate it with basis `estimate` to show a cost and contribution. The web app draws **no above/below verdict** from that second evaluation; the comparison with the advertised price uses the rating-based result.
+The client may evaluate it with basis `official_rating` (band -10/+20 %, with the understatement note), without an advertised price, to show a cost and contribution. The web app draws **no above/below verdict** from that second evaluation and shows it with Low confidence; the comparison with the advertised price uses the rating-based result (ADR-0011 amendment 2).
 
 ## Limitations
 

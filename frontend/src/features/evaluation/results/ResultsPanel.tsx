@@ -1,16 +1,19 @@
-import type { ReactNode, Ref } from 'react';
+import type { Ref } from 'react';
 import { FormattedMessage } from 'react-intl';
 import type { ApiOrigin, EvaluationResult } from '../../../api/types';
+import { comparisonPresentation } from '../presentation/comparison';
 import { CalculationDetails } from './CalculationDetails';
 import { ComparisonCard } from './ComparisonCard';
 import { JourneySection, type TripContext } from './JourneySection';
 import {
-  AssumptionsAndLimitations,
+  Assumptions,
   ConfidenceSection,
+  Disclosure,
   Headline,
-  KeyFigures,
+  Limitations,
   OccupancyTable,
   Provenance,
+  Receipt,
   Warnings,
 } from './sections';
 
@@ -22,18 +25,10 @@ export interface ResultsViewProps {
   headingRef: Ref<HTMLHeadingElement>;
   /** What the user selected when this result was requested (route, vehicle, price source). */
   context?: TripContext | undefined;
-  /** The experimental route-adjusted panel, shown after the rating-based comparison. */
-  routeAdjusted?: ReactNode;
 }
 
-export function ResultsView({
-  result,
-  origin,
-  outdated,
-  headingRef,
-  context,
-  routeAdjusted,
-}: ResultsViewProps) {
+export function ResultsView({ result, origin, outdated, headingRef, context }: ResultsViewProps) {
+  const { showExclusionsAndConfidence } = comparisonPresentation(result, context?.powertrain);
   return (
     <div className={`results${outdated ? ' results--outdated' : ''}`}>
       <h2 className="results__heading" ref={headingRef} tabIndex={-1}>
@@ -50,17 +45,28 @@ export function ResultsView({
         </p>
       ) : null}
       <div className="results__body">
+        {context === undefined ? null : <JourneySection context={context} />}
         <Headline result={result} />
         <Warnings result={result} />
         <ComparisonCard result={result} powertrain={context?.powertrain} />
-        {routeAdjusted}
-        <KeyFigures result={result} />
-        {context === undefined ? null : <JourneySection context={context} />}
+        <Receipt result={result} />
         <ConfidenceSection result={result} />
-        <OccupancyTable result={result} />
-        <AssumptionsAndLimitations result={result} />
-        <CalculationDetails result={result} />
-        <Provenance result={result} context={context} />
+        {/* The comparison lists them itself when it shows an offer above the range (§10.3). */}
+        {showExclusionsAndConfidence ? null : <Limitations result={result} />}
+        <div className="disclosures">
+          <Disclosure summary="occupancy.heading">
+            <OccupancyTable result={result} />
+          </Disclosure>
+          <Disclosure summary="notes.assumptions">
+            <Assumptions result={result} />
+          </Disclosure>
+          <Disclosure summary="details.summary">
+            <CalculationDetails result={result} />
+          </Disclosure>
+          <Disclosure summary="provenance.heading">
+            <Provenance result={result} context={context} />
+          </Disclosure>
+        </div>
       </div>
     </div>
   );

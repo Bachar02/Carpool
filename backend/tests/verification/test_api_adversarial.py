@@ -270,14 +270,15 @@ def test_request_log_never_contains_submitted_values(request_log: pytest.LogCapt
     assert "SECRET-VALUE" not in text
 
 
-def test_request_log_records_unknown_field_names(request_log: pytest.LogCaptureFixture) -> None:
-    # Q-60 (Info): an unknown field NAME is client-controlled text and is logged inside its
-    # pointer. This pins the current, ADR-compliant behaviour so a change is a decision.
+def test_request_log_masks_unknown_field_names(request_log: pytest.LogCaptureFixture) -> None:
+    # Q-60, changed by decision SEC-02 (2026-12-09): an unknown field NAME is client-controlled
+    # text, so its pointer segment is logged as "?".
     request = base_request()
     request["someone@example.com"] = 1
     post_raw(make_client(), json.dumps(request).encode())
     text = "".join(record.getMessage() for record in request_log.records)
-    assert "someone@example.com" in text
+    assert "someone@example.com" not in text
+    assert "/?:" in text
 
 
 # ----------------------------------------------------------------- clock range, Q-61

@@ -42,6 +42,9 @@ TN_URL = (
     "https://www.energiemines.gov.tn/fr/themes/energie/hydrocarbures/"
     "prix-et-marges-des-produits-petroliers/"
 )
+# Effective date of the newest group in the ministry's table at the last review. A table with
+# another newest date stops the build until a person has read it and passes the new date.
+TN_EFFECTIVE = date(2022, 11, 24)
 
 EU_COUNTRIES = {
     "Austria": "AT", "Belgium": "BE", "Bulgaria": "BG", "Croatia": "HR", "Cyprus": "CY",
@@ -211,6 +214,25 @@ ADEME_COLUMNS = {
     "fuel": ("Conso vitesse mixte Min", "Conso vitesse mixte Max", "l_per_100km", "L/100 km"),
     "elec": ("Conso elec Min", "Conso elec Max", "wh_per_km", "Wh/km"),
 }
+# WLTP speed phases, in the order the contract names them. Combustion cars only.
+ADEME_PHASES = {
+    "low": "Conso basse vitesse",
+    "medium": "Conso moyenne vitesse",
+    "high": "Conso haute vitesse",
+    "extra_high": "Conso T-haute vitesse",
+}
+ADEME_BODY = {
+    "BERLINE": "saloon or hatchback",
+    "BREAK": "estate",
+    "CABRIOLET": "convertible",
+    "COMBISPACE": "van-based people carrier",
+    "COUPE": "coupe",
+    "MINIBUS": "minibus",
+    "MINISPACE": "small people carrier",
+    "MONOSPACE": "people carrier",
+    "MONOSPACE COMPACT": "compact people carrier",
+    "TS TERRAINS/CHEMINS": "SUV",
+}
 ADEME_GEARBOX = {
     "AUTOMATIQUE": "automatic",
     "MECANIQUE": "manual",
@@ -219,33 +241,81 @@ ADEME_GEARBOX = {
 }
 
 
+def ademe_midpoint(row: dict[str, str], low_column: str, high_column: str) -> Decimal | None:
+    """The middle of a published minimum-maximum range, or the only figure given.
+
+    A car's own WLTP value lies inside the range and depends on its options, which nobody
+    evaluating an offer knows. The middle is the least biased single figure; the gap to real
+    use is corrected by the evaluator, not here.
+    """
+    figures = [
+        Decimal(row[column].replace(",", "."))
+        for column in (low_column, high_column)
+        if row[column]
+    ]
+    figures = [figure for figure in figures if figure > 0]
+    return sum(figures, Decimal(0)) / len(figures) if figures else None
+
+
+def plain(value: Decimal) -> str:
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def ademe_distinct(entries: list[tuple[Record, str, str]], stats: Counter[str]) -> list[Record]:
+    """Labels a person can tell apart, one record for each."""
+    # Versions with the same description differ in their rating (wheels, trim): show it.
+    seen = Counter((r["make"], r["model"], r["label"]) for r, _, _ in entries)
+    for record, _, figure in entries:
+        if seen[(record["make"], record["model"], record["label"])] > 1 and figure:
+            record["label"] += f", {figure}"
+    seen = Counter((r["make"], r["model"], r["label"]) for r, _, _ in entries)
+    records: dict[tuple[str, str, str], Record] = {}
+    for record, gears, _ in entries:
+        if seen[(record["make"], record["model"], record["label"])] > 1 and gears not in ("", "0"):
+            record["label"] += f", {gears} gears"
+        # Same description, gearbox and rating to 0.1 L/100 km (or Wh/km): one choice is enough.
+        shown = (record["make"], record["model"], record["label"])
+        if shown in records:
+            stats["collapsed: same description and rating to one decimal"] += 1
+        else:
+            records[shown] = record
+    return list(records.values())
+
+
 def build_ademe(path: Path, stats: Counter[str]) -> list[Record]:
     text = path.read_text(encoding="utf-8-sig")
-    unique: dict[str, tuple[Record, str]] = {}
+    unique: dict[str, tuple[Record, str, str]] = {}
     for row in csv.DictReader(io.StringIO(text), delimiter=";"):
         stats["source rows"] += 1
         powertrain, energy, rule, energy_label = ADEME_ENERGY[row["Energie"]]
         consumption = None
-        range_label = ""
+        figure = ""
         if rule is not None:
             low_column, high_column, unit, unit_label = ADEME_COLUMNS[rule]
-            # Decimal comma to decimal point only: every digit is kept.
-            low = row[low_column].replace(",", ".")
-            high = row[high_column].replace(",", ".")
-            value = high or low
-            if value and Decimal(value) > 0:
-                consumption = rating(value, unit)
-                if low and high and Decimal(low) != Decimal(high):
-                    range_label = f"WLTP combined {low} to {high} {unit_label}, upper value"
-                    stats["upper value of a published range"] += 1
+            middle = ademe_midpoint(row, low_column, high_column)
+            if middle is not None:
+                # Two decimals: the published range is wider than anything finer (it is displayed).
+                consumption = rating(plain(round(middle, 2)), unit)
+                figure = f"{plain(round(middle, 1))} {unit_label}"
+                phases = {
+                    phase: ademe_midpoint(row, f"{column} Min", f"{column} Max")
+                    for phase, column in ADEME_PHASES.items()
+                }
+                if rule == "fuel" and all(phases.values()):
+                    consumption["phases"] = {
+                        phase: check_decimal(plain(value))
+                        for phase, value in phases.items()
+                        if value is not None
+                    }
+                    stats["with speed phases"] += 1
         parts = [clean(row["Description Commerciale"])]
         if row["Cylindrée"] not in ("", "0"):
             parts.append(f"{row['Cylindrée']} cm3")
         parts += [
             ADEME_GEARBOX[row["Type de boite"].strip()],
             energy_label,
-            clean(row["Carrosserie"]).lower(),
-            range_label,
+            ADEME_BODY[row["Carrosserie"].strip()],
         ]
         record = vehicle(
             "",
@@ -263,13 +333,9 @@ def build_ademe(path: Path, stats: Counter[str]) -> list[Record]:
         else:
             digest = hashlib.sha256(content.encode()).hexdigest()[:16]
             record["id"] = f"fr-{digest}"
-            # Gearbox ratio count only to tell otherwise identical labels apart.
-            unique[content] = (record, row["Nombre rapports"])
-    seen = Counter((r["make"], r["model"], r["label"]) for r, _ in unique.values())
-    for record, gears in unique.values():
-        if seen[(record["make"], record["model"], record["label"])] > 1:
-            record["label"] += f" ({gears} gears, ref {record['id'][3:9]})"
-    return [record for record, _ in unique.values()]
+            # Rating, then gearbox ratio count, only to tell otherwise identical labels apart.
+            unique[content] = (record, row["Nombre rapports"], figure)
+    return ademe_distinct(list(unique.values()), stats)
 
 
 # ------------------------------------------------------------------------ prices
@@ -408,7 +474,7 @@ def build_eia(path: Path, retrieved_at: str) -> list[Record]:
     return prices
 
 
-def build_tn(path: Path, retrieved_at: str) -> list[Record]:
+def build_tn(path: Path, retrieved_at: str, expected: date = TN_EFFECTIVE) -> list[Record]:
     months = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
               "septembre", "octobre", "novembre", "décembre"]  # fmt: skip
     pattern = re.compile(rf"(\d{{1,2}})(?:er)? ({'|'.join(months)}) (\d{{4}})", re.IGNORECASE)
@@ -418,6 +484,7 @@ def build_tn(path: Path, retrieved_at: str) -> list[Record]:
         "gasoil ordinaire": "diesel",
     }
     current: date | None = None
+    seen: set[date] = set()
     latest: dict[str, tuple[date, str]] = {}
     for row in table_rows(path.read_text(encoding="utf-8")):
         product = next((c.lower() for c in row if c.lower() in products), None)
@@ -427,19 +494,45 @@ def build_tn(path: Path, retrieved_at: str) -> list[Record]:
         for cell in row:
             for day, month, year in pattern.findall(cell):
                 current = date(int(year), months.index(month.lower()) + 1, int(day))
+                seen.add(current)
         if current is not None and re.fullmatch(r"\d{4}", row[-1]):
             latest[product] = (current, row[-1])
     source = ("Ministry of Industry, Mines and Energy of Tunisia", TN_URL, "tn_ministry_energy")
     prices = []
+    if set(latest) != set(products):
+        raise ValueError(f"Tunisian table lacks {sorted(set(products) - set(latest))}")
     for product, energy in products.items():  # recommended grade first
         effective, millimes = latest[product]
-        if effective != date(2022, 11, 24):
-            raise ValueError(f"Tunisian table changed ({product}: {effective}); review by hand")
+        if effective != max(seen):
+            raise ValueError(f"Tunisian table is not in date order ({product}: {effective})")
+        if effective != expected:
+            raise ValueError(
+                f"Tunisian table changed ({product}: {effective}, expected {expected}); "
+                "review it by hand, then pass the new effective date"
+            )
         amount = format(Decimal(millimes).scaleb(-3), "f")
         prices.append(
             price("TN", energy, amount, "TND", "l", effective.isoformat(),
                   "regulated", product, source, retrieved_at)
         )  # fmt: skip
+    return prices
+
+
+def build_prices(
+    wob_xlsx: Path,
+    eia_html: Path,
+    tn_html: Path,
+    retrieved_at: str,
+    stats: Counter[str],
+    tn_effective: date = TN_EFFECTIVE,
+) -> list[Record]:
+    prices = (
+        build_eu(wob_xlsx, retrieved_at, stats)
+        + build_eia(eia_html, retrieved_at)
+        + build_tn(tn_html, retrieved_at, tn_effective)
+    )
+    # Stable sort: the recommended grade stays first within country and energy type.
+    prices.sort(key=lambda p: (p["country"], p["energy_type"]))
     return prices
 
 
@@ -467,6 +560,12 @@ def main() -> None:
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--retrieved-at", required=True, help="RFC 3339 download time, UTC")
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument(
+        "--tn-effective-date",
+        type=date.fromisoformat,
+        default=TN_EFFECTIVE,
+        help=f"newest effective date expected in the Tunisian table (default {TN_EFFECTIVE})",
+    )
     args = parser.parse_args()
 
     retrieved = datetime.fromisoformat(args.retrieved_at)
@@ -482,13 +581,14 @@ def main() -> None:
         "us": sorted(build_epa(args.epa_zip, epa_stats), key=vehicle_order),
         "fr": sorted(build_ademe(args.ademe_csv, ademe_stats), key=vehicle_order),
     }
-    prices = (
-        build_eu(args.wob_xlsx, args.retrieved_at, price_stats)
-        + build_eia(args.eia_html, args.retrieved_at)
-        + build_tn(args.tn_html, args.retrieved_at)
+    prices = build_prices(
+        args.wob_xlsx,
+        args.eia_html,
+        args.tn_html,
+        args.retrieved_at,
+        price_stats,
+        args.tn_effective_date,
     )
-    # Stable sort: the recommended grade stays first within country and energy type.
-    prices.sort(key=lambda p: (p["country"], p["energy_type"]))
 
     markets = [
         {"id": "us", "dataset_name": "US EPA / DOE fueleconomy.gov vehicle data",

@@ -45,8 +45,8 @@
   },
   "expected_status": 200,
   "expected": {
-    "contract_version": "1.0.0",
-    "methodology_version": "1.0.0",
+    "contract_version": "1.1.0",
+    "methodology_version": "1.1.0",
     "evaluated_at": "2026-12-03T12:00:00Z",
     "currency": "USD",
     "inputs_used": {
@@ -325,6 +325,12 @@
       "difference_from_point": {
         "amount": "1.30",
         "currency": "USD"
+      },
+      "scale": {
+        "low_percent": "59.3",
+        "point_percent": "66.8",
+        "high_percent": "79.5",
+        "advertised_percent": "80.0"
       }
     },
     "confidence": {

@@ -9,7 +9,13 @@ An independent, internationally usable carpool price evaluator. It estimates tri
 
 - **Route-first preview (branch `ui/evaluation-flow`):** place search, routes on a map, vehicle selection (US and French datasets), reference energy prices and the estimate work locally ([direction](docs/product/route-first-direction.md), [providers](docs/adr/0010-route-first-lookups.md)). Search and routing use free public services that are not approved for public deployment. Manual entry remains available.
 
-- **Consumption prediction (branch `feature/route-prediction`, experimental):** beside the rating-based estimate, `POST /v1/predictions` adjusts a petrol car's official rating for the route's average speed. It gives a figure only for trips like those it was tested on (up to 20.1 km, average speed 13.1 to 87.9 km/h), so most intercity trips get none. Hybrid, diesel and electric cars get none either. Its error against official ratings has not been measured. It is not production-ready ([ADR-0011](docs/adr/0011-consumption-prediction.md), [evaluation](docs/ml/evaluation-report.md), [review](docs/reviews/prediction-review.md)).
+- **Consumption prediction (experimental, API only):** `POST /v1/predictions` adjusts a petrol car's official rating for the route's average speed. It gives a figure only for trips like those it was tested on (up to 20.1 km, average speed 13.1 to 87.9 km/h), and none for hybrid, diesel and electric cars. Its error against official ratings has not been measured. The web app no longer uses it ([ADR-0011](docs/adr/0011-consumption-prediction.md), [ADR-0012](docs/adr/0012-realistic-consumption.md)).
+
+- **M4a, trust and languages (branch `m4/trust-and-i18n`):** the app is available in English, French and Arabic (right to left), with a language switcher in the header (`?lang=fr` or `?lang=ar` opens a language directly). EU and US reference prices are from the week of 2026-12-07; the Tunisian regulated prices are still those effective 2022-11-24, the latest the ministry publishes, and are shown as possibly outdated. Prediction decisions are recorded in [ADR-0011 amendment 2](docs/adr/0011-consumption-prediction.md). The project's own rating-to-real-world gap study could not run (licence not confirmed on the source; [study](docs/ml/rating-gap-study.md)).
+
+- **Realistic consumption and new interface (branch `feature/realistic-engine-and-redesign`):** methodology 1.1.0. WLTP ratings are corrected by the average gap to real use published by the European Commission (petrol, diesel) and TNO (electric), and matched to the speeds of the chosen route where the four WLTP phases are known. A toll route with no toll entered is flagged as incomplete. Household electricity prices from Eurostat can be suggested. The averages describe many cars, not one; the driver's own measured figure stays the best input ([ADR-0012](docs/adr/0012-realistic-consumption.md)). The interface was redesigned.
+
+> **Translations not reviewed.** The French and Arabic texts were written without review by a native speaker. Until a person checks them, treat their wording as provisional; the English text is the reference.
 
 ## Run the app locally
 
@@ -40,7 +46,7 @@ Open http://127.0.0.1:5173/. Place search, routing and map tiles need internet a
 | [docs/architecture/risk-register.md](docs/architecture/risk-register.md) | Technical risks |
 | [docs/adr/](docs/adr/README.md) | Architecture decision records |
 | [docs/domain/calculation-spec.md](docs/domain/calculation-spec.md) | Formulas, rounding, edge cases, worked examples |
-| [contracts/openapi.yaml](contracts/openapi.yaml) | API contract (v1.0.0) |
+| [contracts/openapi.yaml](contracts/openapi.yaml) | API contract (v1.1.0) |
 | [contracts/fixtures/](contracts/fixtures/README.md) | Canonical worked examples |
 | [docs/engineering/testing-and-integration.md](docs/engineering/testing-and-integration.md) | Testing conventions and workflow |
 | [docs/reviews/](docs/reviews/) | Independent review findings |
@@ -95,6 +101,10 @@ uvx openapi-spec-validator contracts/openapi.yaml
 uvx openapi-spec-validator contracts/lookups.openapi.yaml
 uvx openapi-spec-validator contracts/predictions.openapi.yaml
 ```
+
+### Reference energy prices
+
+Prices are refreshed by hand, never on a user's request: `python -I backend/scripts/refresh_energy_prices.py --download-dir <new empty dir>` downloads the EU, US and Tunisian sources and rewrites `backend/data/lookups/energy-prices.json`, refusing unexpected formats, older dates and an unannounced change of the Tunisian effective date. Details: [docs/data/lookup-snapshots.md](docs/data/lookup-snapshots.md).
 
 ### Model pipeline (`ml/`)
 

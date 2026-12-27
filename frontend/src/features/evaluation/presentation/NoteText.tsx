@@ -58,6 +58,14 @@ export function NoteText({ kind, note }: { kind: NoteKind; note: LooseNote }) {
         />
       );
     }
+    if (note.code === 'real_world_gap_applied') {
+      return (
+        <FormattedMessage
+          id="assumption.real_world_gap_applied"
+          values={{ percent: fmt.decimal(param(note, 'gap_percent')) }}
+        />
+      );
+    }
     const id = lookup(ASSUMPTION_MESSAGES, note.code);
     if (id !== undefined) return <FormattedMessage id={id} />;
   }

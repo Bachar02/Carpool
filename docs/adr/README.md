@@ -14,6 +14,7 @@
 | [0008](0008-m1-development-tooling.md) | M1 development tooling additions | Accepted (2026-12-04) |
 | [0009](0009-m1-tooling-and-api-header-amendments.md) | M1 amendments: TestClient HTTP library, API response CSP | Accepted (2026-12-04) |
 | [0010](0010-route-first-lookups.md) | Lookup providers, map tiles and place privacy | Accepted (local only) |
-| [0011](0011-consumption-prediction.md) | Consumption prediction component | Accepted (experimental) |
+| [0011](0011-consumption-prediction.md) | Consumption prediction component | Accepted (experimental); French ratings and the app panel superseded by 0012 |
+| [0012](0012-realistic-consumption.md) | Realistic consumption, methodology 1.1.0 | Accepted (2026-12-27) |
 
 Template: **Status · Context · Decision · Consequences · Alternatives considered**.

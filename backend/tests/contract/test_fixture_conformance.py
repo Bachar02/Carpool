@@ -29,10 +29,11 @@ UNPROCESSABLE = [fixture for fixture in FIXTURES if fixture.expected_status == 4
 # currency table, decimal places per currency, dates relative to the clock, cross-field rules).
 SCHEMA_INVALID_REQUESTS = frozenset(
     {"X01", "X02", "X03", "X09", "X10", "X11", "X12", "X13", "X16", "X17", "X18", "X20", "X21"}
-    | {"X22", "X23"}
+    | {"X22", "X23", "X29"}
 )
 SERVER_RULE_ONLY_REQUESTS = frozenset(
     {"E4", "E6", "X04", "X05", "X06", "X07", "X08", "X14", "X15", "X19"}
+    | {"X24", "X25", "X26", "X27", "X28"}
 )
 
 

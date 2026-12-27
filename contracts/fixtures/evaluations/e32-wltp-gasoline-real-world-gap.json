@@ -1,0 +1,413 @@
+{
+  "id": "E32",
+  "title": "WLTP gasoline rating without phases: the real-world gap is added, symmetric band",
+  "spec_ref": "docs/domain/calculation-spec.md section 5.8",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "400",
+        "unit": "km",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_router",
+          "retrieved_at": "2026-12-03T11:59:00Z"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "gasoline",
+      "consumption": {
+        "value": "5.0",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_vehicle_data",
+          "retrieved_at": "2026-12-01T08:00:00Z"
+        }
+      },
+      "consumption_basis": "official_rating",
+      "official_rating": {
+        "cycle": "wltp"
+      }
+    },
+    "energy_price": {
+      "amount": "2.00",
+      "currency": "EUR",
+      "per_unit": "l",
+      "observed_on": "2026-12-01",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [],
+    "occupancy": {
+      "occupant_count": 4,
+      "cost_sharing_method": "equal_including_driver"
+    },
+    "advertised_price": {
+      "amount": "12.00",
+      "currency": "EUR"
+    }
+  },
+  "expected_status": 200,
+  "expected": {
+    "contract_version": "1.1.0",
+    "methodology_version": "1.1.0",
+    "evaluated_at": "2026-12-03T12:00:00Z",
+    "currency": "EUR",
+    "inputs_used": {
+      "distance": {
+        "value": "400",
+        "unit": "km",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_router",
+          "retrieved_at": "2026-12-03T11:59:00Z"
+        }
+      },
+      "consumption": {
+        "value": "5.0",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_vehicle_data",
+          "retrieved_at": "2026-12-01T08:00:00Z"
+        }
+      },
+      "consumption_basis": "official_rating",
+      "energy_type": "gasoline",
+      "energy_price": {
+        "amount": "2.00",
+        "currency": "EUR",
+        "per_unit": "l",
+        "observed_on": "2026-12-01",
+        "source": {
+          "kind": "user_entered"
+        }
+      },
+      "additional_expenses": [],
+      "occupancy": {
+        "occupant_count": 4,
+        "cost_sharing_method": "equal_including_driver",
+        "cost_sharing_divisor": 4
+      },
+      "advertised_price": {
+        "amount": "12.00",
+        "currency": "EUR"
+      },
+      "official_rating": {
+        "cycle": "wltp"
+      }
+    },
+    "calculation": {
+      "distance": {
+        "value": "400.00",
+        "unit": "km"
+      },
+      "consumption_canonical": {
+        "value": "6.02",
+        "unit": "l_per_100km"
+      },
+      "energy_quantity": {
+        "value": "24.08",
+        "unit": "l"
+      },
+      "energy_quantity_in_price_unit": {
+        "value": "24.08",
+        "unit": "l"
+      },
+      "energy_price_canonical": {
+        "amount": "2.000000",
+        "currency": "EUR",
+        "per_unit": "l"
+      },
+      "energy_cost": {
+        "amount": "48.16",
+        "currency": "EUR"
+      },
+      "additional_expenses_total": {
+        "amount": "0.00",
+        "currency": "EUR"
+      },
+      "trip_expenses": {
+        "amount": "48.16",
+        "currency": "EUR"
+      },
+      "suggested_contribution_per_passenger": {
+        "amount": "12.04",
+        "currency": "EUR"
+      },
+      "steps": [
+        {
+          "formula_id": "distance_to_km",
+          "params": {
+            "input_value": "400",
+            "input_unit": "km",
+            "distance_km": "400.00"
+          }
+        },
+        {
+          "formula_id": "consumption_to_canonical",
+          "params": {
+            "input_value": "5.0",
+            "input_unit": "l_per_100km",
+            "canonical_value": "5.00",
+            "canonical_unit": "l_per_100km"
+          }
+        },
+        {
+          "formula_id": "real_world_adjustment",
+          "params": {
+            "cycle": "wltp",
+            "input_value": "5.00",
+            "gap_percent": "20.4",
+            "adjusted_value": "6.02",
+            "unit": "l_per_100km"
+          }
+        },
+        {
+          "formula_id": "energy_quantity",
+          "params": {
+            "distance_km": "400.00",
+            "consumption": "6.02",
+            "consumption_unit": "l_per_100km",
+            "energy_quantity": "24.08",
+            "energy_unit": "l"
+          }
+        },
+        {
+          "formula_id": "energy_price_to_canonical",
+          "params": {
+            "input_amount": "2.00",
+            "input_per_unit": "l",
+            "canonical_amount": "2.000000",
+            "canonical_per_unit": "l",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "energy_cost",
+          "params": {
+            "energy_quantity": "24.08",
+            "energy_unit": "l",
+            "unit_price": "2.000000",
+            "energy_cost": "48.16",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "additional_expenses_total",
+          "params": {
+            "item_count": "0",
+            "total": "0.00",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "trip_expenses",
+          "params": {
+            "energy_cost": "48.16",
+            "additional_expenses_total": "0.00",
+            "trip_expenses": "48.16",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "contribution_per_passenger",
+          "params": {
+            "trip_expenses": "48.16",
+            "divisor": "4",
+            "contribution": "12.04",
+            "currency": "EUR"
+          }
+        },
+        {
+          "formula_id": "consumption_band",
+          "params": {
+            "basis": "official_rating",
+            "lower_pct": "15",
+            "upper_pct": "15"
+          }
+        }
+      ]
+    },
+    "estimate": {
+      "energy_cost": {
+        "low": "40",
+        "point": "48",
+        "high": "56",
+        "step": "1",
+        "currency": "EUR"
+      },
+      "trip_expenses": {
+        "low": "40",
+        "point": "48",
+        "high": "56",
+        "step": "1",
+        "currency": "EUR"
+      },
+      "suggested_contribution": {
+        "low": "10",
+        "point": "12",
+        "high": "14",
+        "step": "1",
+        "currency": "EUR"
+      },
+      "range_basis": {
+        "source": "consumption_basis",
+        "basis": "official_rating",
+        "lower_pct": "15",
+        "upper_pct": "15"
+      },
+      "contribution_by_occupant_count": [
+        {
+          "occupant_count": 2,
+          "cost_sharing_divisor": 2,
+          "suggested_contribution": {
+            "low": "20",
+            "point": "24",
+            "high": "28",
+            "step": "1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 3,
+          "cost_sharing_divisor": 3,
+          "suggested_contribution": {
+            "low": "13",
+            "point": "16",
+            "high": "19",
+            "step": "1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 4,
+          "cost_sharing_divisor": 4,
+          "suggested_contribution": {
+            "low": "10",
+            "point": "12",
+            "high": "14",
+            "step": "1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 5,
+          "cost_sharing_divisor": 5,
+          "suggested_contribution": {
+            "low": "8",
+            "point": "10",
+            "high": "12",
+            "step": "1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 6,
+          "cost_sharing_divisor": 6,
+          "suggested_contribution": {
+            "low": "6.8",
+            "point": "8.0",
+            "high": "9.3",
+            "step": "0.1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 7,
+          "cost_sharing_divisor": 7,
+          "suggested_contribution": {
+            "low": "5.8",
+            "point": "6.9",
+            "high": "8.0",
+            "step": "0.1",
+            "currency": "EUR"
+          }
+        },
+        {
+          "occupant_count": 8,
+          "cost_sharing_divisor": 8,
+          "suggested_contribution": {
+            "low": "5.1",
+            "point": "6.0",
+            "high": "7.0",
+            "step": "0.1",
+            "currency": "EUR"
+          }
+        }
+      ]
+    },
+    "comparison": {
+      "status": "compared",
+      "advertised_price": {
+        "amount": "12.00",
+        "currency": "EUR"
+      },
+      "position": "within_range",
+      "difference_from_point": {
+        "amount": "-0.04",
+        "currency": "EUR"
+      },
+      "scale": {
+        "low_percent": "57.1",
+        "point_percent": "68.6",
+        "high_percent": "80.0",
+        "advertised_percent": "68.6"
+      }
+    },
+    "confidence": {
+      "level": "medium",
+      "factors": [
+        "consumption_official_rating"
+      ]
+    },
+    "assumptions": [
+      {
+        "code": "cost_sharing_method",
+        "params": {
+          "method": "equal_including_driver",
+          "divisor": "4"
+        }
+      },
+      {
+        "code": "advertised_price_per_passenger"
+      },
+      {
+        "code": "distance_as_provided"
+      },
+      {
+        "code": "energy_price_as_provided"
+      },
+      {
+        "code": "consumption_constant_conditions"
+      },
+      {
+        "code": "consumption_band",
+        "params": {
+          "basis": "official_rating",
+          "lower_pct": "15",
+          "upper_pct": "15"
+        }
+      },
+      {
+        "code": "real_world_gap_applied",
+        "params": {
+          "gap_percent": "20.4"
+        }
+      }
+    ],
+    "limitations": [
+      {
+        "code": "excludes_vehicle_operating_costs"
+      },
+      {
+        "code": "no_tolls_included"
+      }
+    ],
+    "warnings": []
+  }
+}

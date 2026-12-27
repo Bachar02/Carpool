@@ -7,8 +7,8 @@
   "path": "/v1/reference",
   "expected_status": 200,
   "expected": {
-    "contract_version": "1.0.0",
-    "methodology_version": "1.0.0",
+    "contract_version": "1.1.0",
+    "methodology_version": "1.1.0",
     "energy_types": [
       {
         "energy_type": "gasoline",

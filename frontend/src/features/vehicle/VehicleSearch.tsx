@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { LookupApi, VehicleSearchData } from '../../api/lookups';
 import { scrollIntoViewIfSupported } from '../../ui/dom';
@@ -31,6 +31,7 @@ export function VehicleSearch({
 }) {
   const id = useId();
   const intl = useIntl();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState({ text: '', chosen: false });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<number | null>(null);
@@ -100,6 +101,7 @@ export function VehicleSearch({
         {label}
       </label>
       <input
+        ref={inputRef}
         id={id}
         className="vehicle-search__input"
         type="text"
@@ -128,6 +130,13 @@ export function VehicleSearch({
         onMouseDown={(event) => {
           event.preventDefault();
         }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          inputRef.current?.focus();
+          setOpen(false);
+          setActive(null);
+        }}
       >
         <ul
           className="place__list"
@@ -153,17 +162,28 @@ export function VehicleSearch({
         </ul>
         {search.status === 'loading' ? <LookupLoading id="vehicle.search.loading" /> : null}
         {search.status === 'ok' && !expanded ? (
-          <p className="place__empty" role="status">
+          // Announced by the always-mounted status region below (a live region created together
+          // with its text may not be read out).
+          <p className="place__empty">
             <FormattedMessage id="vehicle.search.none" />
           </p>
         ) : null}
         {search.status === 'failed' ? (
-          <LookupError reason={search.reason} onRetry={search.retry} />
+          <LookupError
+            reason={search.reason}
+            onRetry={() => {
+              // The button is about to disappear: keep focus in the field.
+              inputRef.current?.focus();
+              search.retry();
+            }}
+          />
         ) : null}
       </div>
       <p className="visually-hidden" role="status">
         {expanded ? (
           <FormattedMessage id="vehicle.search.found" values={{ count: matches.length }} />
+        ) : search.status === 'ok' ? (
+          <FormattedMessage id="vehicle.search.none" />
         ) : null}
       </p>
     </div>

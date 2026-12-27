@@ -5,6 +5,7 @@ import {
   BASIS_MESSAGES,
   CONFIDENCE_FACTOR_MESSAGES,
   CONSUMPTION_UNIT_MESSAGES,
+  CYCLE_MESSAGES,
   DISTANCE_UNIT_MESSAGES,
   ENERGY_TYPE_MESSAGES,
   ENERGY_UNIT_MESSAGES,
@@ -16,18 +17,15 @@ import {
   lookup,
 } from '../presentation/messageIds';
 import { NoteText } from '../presentation/NoteText';
+import { PROVIDER_NAMES } from '../presentation/providers';
 import { Value, useFormat } from '../presentation/useFormat';
 import { ConfidenceBadge } from './ConfidenceBadge';
 import type { TripContext } from './JourneySection';
+import { Quantity, ReceiptRow } from './receipt';
 
 /** A message id that may be unknown to this client (new enum value): falls back to the raw code. */
 function Code({ id, code }: { id: string | undefined; code: string }) {
   return id === undefined ? <Value>{code}</Value> : <FormattedMessage id={id} />;
-}
-
-export function Quantity({ value, unit }: { value: string; unit: ReactNode }) {
-  const fmt = useFormat();
-  return <FormattedMessage id="quantity.withUnit" values={{ value: fmt.decimal(value), unit }} />;
 }
 
 export function EnergyUnitLabel({ unit }: { unit: string }) {
@@ -98,64 +96,78 @@ export function Warnings({ result }: { result: EvaluationResult }) {
   );
 }
 
-function Figure({ label, value, hint }: { label: ReactNode; value: ReactNode; hint?: ReactNode }) {
+const SHARED_MESSAGES = {
+  equal_including_driver: 'receipt.shared.equal_including_driver',
+  equal_passengers_only: 'receipt.shared.equal_passengers_only',
+} as const;
+
+/** The rated figure and what became of it, in one line (only when it was changed). */
+function ConsumptionRow({ result }: { result: EvaluationResult }) {
+  const { steps, consumption_canonical: used } = result.calculation;
+  const rated = steps.find((step) => step.formula_id === 'consumption_to_canonical');
+  const route = steps.find((step) => step.formula_id === 'route_rating');
+  const gap = steps.find((step) => step.formula_id === 'real_world_adjustment');
+  const fmt = useFormat();
+  const unit = <ConsumptionUnitLabel unit={used.unit} />;
+  const changed = route !== undefined || gap !== undefined;
   return (
-    <div className="figure">
-      <dt className="figure__label">{label}</dt>
-      <dd className="figure__value">{value}</dd>
-      {hint === undefined ? null : <dd className="figure__hint">{hint}</dd>}
-    </div>
+    <ReceiptRow
+      label={<FormattedMessage id="receipt.consumption" />}
+      detail={
+        changed && rated !== undefined ? (
+          <>
+            <FormattedMessage
+              id="receipt.consumption.rated"
+              values={{ rated: <Quantity value={rated.params.canonical_value} unit={unit} /> }}
+            />
+            {route === undefined ? null : (
+              <>
+                {' '}
+                <FormattedMessage
+                  id="receipt.consumption.route"
+                  values={{ value: <Quantity value={route.params.route_value} unit={unit} /> }}
+                />
+              </>
+            )}
+            {gap === undefined ? null : (
+              <>
+                {' '}
+                <FormattedMessage
+                  id="receipt.consumption.gap"
+                  values={{ percent: fmt.decimal(gap.params.gap_percent) }}
+                />
+              </>
+            )}
+          </>
+        ) : undefined
+      }
+      value={<Quantity value={used.value} unit={unit} />}
+    />
   );
 }
 
-export function KeyFigures({ result }: { result: EvaluationResult }) {
+/**
+ * How the estimate adds up, line by line. Amounts are the presented (rounded) figures of
+ * calculation-spec §9.2; exact values are in "How this was calculated".
+ */
+export function Receipt({ result }: { result: EvaluationResult }) {
   const fmt = useFormat();
-  const { calculation, estimate } = result;
-  const quantity = (
-    <Quantity
-      value={calculation.energy_quantity.value}
-      unit={<EnergyUnitLabel unit={calculation.energy_quantity.unit} />}
-    />
-  );
+  const { calculation, estimate, inputs_used: inputs } = result;
+  const about = (amount: ReactNode) => <FormattedMessage id="receipt.about" values={{ amount }} />;
+  const share = calculation.steps.find((step) => step.formula_id === 'contribution_per_passenger');
+  const used = calculation.energy_quantity;
   const inPriceUnit = calculation.energy_quantity_in_price_unit;
+  const quantity = (
+    <Quantity value={inPriceUnit.value} unit={<EnergyUnitLabel unit={inPriceUnit.unit} />} />
+  );
   return (
     <section className="section" aria-labelledby="figures-heading">
       <h3 className="section__title" id="figures-heading">
-        <FormattedMessage id="figures.heading" />
+        <FormattedMessage id="receipt.heading" />
       </h3>
-      <dl className="figures">
-        <Figure
-          label={<FormattedMessage id="figures.energyUsed" />}
-          value={
-            inPriceUnit.unit === calculation.energy_quantity.unit ? (
-              quantity
-            ) : (
-              <FormattedMessage
-                id="figures.energyUsedInPriceUnit"
-                values={{
-                  quantity,
-                  converted: (
-                    <Quantity
-                      value={inPriceUnit.value}
-                      unit={<EnergyUnitLabel unit={inPriceUnit.unit} />}
-                    />
-                  ),
-                }}
-              />
-            )
-          }
-        />
-        <Figure
-          label={<FormattedMessage id="figures.energyCost" />}
-          value={fmt.range(estimate.energy_cost)}
-        />
-        <Figure
-          label={<FormattedMessage id="figures.tripExpenses" />}
-          value={fmt.range(estimate.trip_expenses)}
-          hint={<FormattedMessage id="figures.tripExpenses.hint" />}
-        />
-        <Figure
-          label={<FormattedMessage id="figures.distance" />}
+      <dl className="receipt">
+        <ReceiptRow
+          label={<FormattedMessage id="receipt.distance" />}
           value={
             <Quantity
               value={calculation.distance.value}
@@ -163,11 +175,117 @@ export function KeyFigures({ result }: { result: EvaluationResult }) {
             />
           }
         />
+        <ConsumptionRow result={result} />
+        <ReceiptRow
+          label={
+            <Code id={lookup(ENERGY_TYPE_MESSAGES, inputs.energy_type)} code={inputs.energy_type} />
+          }
+          detail={
+            <FormattedMessage
+              id="receipt.energy.detail"
+              values={{
+                quantity:
+                  inPriceUnit.unit === used.unit ? (
+                    quantity
+                  ) : (
+                    <FormattedMessage
+                      id="receipt.energy.converted"
+                      values={{
+                        quantity,
+                        original: (
+                          <Quantity
+                            value={used.value}
+                            unit={<EnergyUnitLabel unit={used.unit} />}
+                          />
+                        ),
+                      }}
+                    />
+                  ),
+                price: fmt.money(inputs.energy_price),
+                unit: <EnergyUnitPerLabel unit={inputs.energy_price.per_unit} />,
+              }}
+            />
+          }
+          value={about(fmt.point(estimate.energy_cost))}
+        />
+        {inputs.additional_expenses.map((expense, index) => (
+          <ReceiptRow
+            key={`${expense.kind}-${String(index)}`}
+            label={<Code id={lookup(EXPENSE_KIND_MESSAGES, expense.kind)} code={expense.kind} />}
+            value={fmt.money(expense)}
+          />
+        ))}
+        <ReceiptRow
+          label={<FormattedMessage id="receipt.total" />}
+          detail={
+            <FormattedMessage
+              id="receipt.range"
+              values={{ range: fmt.range(estimate.trip_expenses) }}
+            />
+          }
+          value={about(fmt.point(estimate.trip_expenses))}
+        />
+        <ReceiptRow
+          total
+          label={<FormattedMessage id="receipt.perPassenger" />}
+          detail={
+            share === undefined ? undefined : (
+              <FormattedMessage
+                id={
+                  lookup(SHARED_MESSAGES, inputs.occupancy.cost_sharing_method) ??
+                  'receipt.shared.other'
+                }
+                values={{ divisor: fmt.decimal(share.params.divisor) }}
+              />
+            )
+          }
+          value={about(fmt.point(estimate.suggested_contribution))}
+        />
       </dl>
       <p className="section__note">
-        <FormattedMessage id="figures.rangeNote" />
+        <FormattedMessage id="receipt.note" />
       </p>
     </section>
+  );
+}
+
+/** What the estimate leaves out: always visible, never folded away (here or beside the offer). */
+export function Limitations({ result }: { result: EvaluationResult }) {
+  return (
+    <section className="section" aria-labelledby="limitations-heading">
+      <h3 className="section__title" id="limitations-heading">
+        <FormattedMessage id="notes.limitations" />
+      </h3>
+      <ul className="plain-list">
+        {result.limitations.map((note) => (
+          <li key={note.code}>
+            <NoteText kind="limitation" note={note} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A native disclosure for the parts most people do not need. */
+export function Disclosure({
+  summary,
+  className,
+  children,
+}: {
+  summary: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className={`details${className === undefined ? '' : ` ${className}`}`}>
+      <summary className="details__summary">
+        <h3 className="details__title">
+          <FormattedMessage id={summary} />
+        </h3>
+      </summary>
+      <div className="details__body">{children}</div>
+    </details>
   );
 }
 
@@ -175,60 +293,52 @@ export function OccupancyTable({ result }: { result: EvaluationResult }) {
   const fmt = useFormat();
   const { occupancy } = result.inputs_used;
   return (
-    <section className="section" aria-labelledby="occupancy-heading">
-      <h3 className="section__title" id="occupancy-heading">
-        <FormattedMessage id="occupancy.heading" />
-      </h3>
-      <table className="occupancy-table">
-        <caption>
-          <FormattedMessage
-            id="occupancy.caption"
-            values={{ method: <MethodPhrase method={occupancy.cost_sharing_method} /> }}
-          />
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">
-              <FormattedMessage id="occupancy.column.people" />
-            </th>
-            <th scope="col">
-              <FormattedMessage id="occupancy.column.contribution" />
-            </th>
-            <th scope="col">
-              <FormattedMessage id="occupancy.column.point" />
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {result.estimate.contribution_by_occupant_count.map((row) => {
-            const current = row.occupant_count === occupancy.occupant_count;
-            return (
-              <tr
-                key={row.occupant_count}
-                className={current ? 'occupancy-table__current' : undefined}
-                aria-current={current ? 'true' : undefined}
-              >
-                <th scope="row">
-                  <span className="occupancy-table__count">
-                    <FormattedMessage
-                      id="occupancy.people"
-                      values={{ count: row.occupant_count }}
-                    />
+    <table className="occupancy-table">
+      <caption>
+        <FormattedMessage
+          id="occupancy.caption"
+          values={{ method: <MethodPhrase method={occupancy.cost_sharing_method} /> }}
+        />
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">
+            <FormattedMessage id="occupancy.column.people" />
+          </th>
+          <th scope="col">
+            <FormattedMessage id="occupancy.column.contribution" />
+          </th>
+          <th scope="col">
+            <FormattedMessage id="occupancy.column.point" />
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {result.estimate.contribution_by_occupant_count.map((row) => {
+          const current = row.occupant_count === occupancy.occupant_count;
+          return (
+            <tr
+              key={row.occupant_count}
+              className={current ? 'occupancy-table__current' : undefined}
+              aria-current={current ? 'true' : undefined}
+            >
+              <th scope="row">
+                <span className="occupancy-table__count">
+                  <FormattedMessage id="occupancy.people" values={{ count: row.occupant_count }} />
+                </span>
+                {current ? (
+                  <span className="tag tag--accent">
+                    <FormattedMessage id="occupancy.current" />
                   </span>
-                  {current ? (
-                    <span className="badge badge--accent">
-                      <FormattedMessage id="occupancy.current" />
-                    </span>
-                  ) : null}
-                </th>
-                <td>{fmt.range(row.suggested_contribution)}</td>
-                <td>{fmt.point(row.suggested_contribution)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </section>
+                ) : null}
+              </th>
+              <td>{fmt.range(row.suggested_contribution)}</td>
+              <td>{fmt.point(row.suggested_contribution)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -257,34 +367,15 @@ export function ConfidenceSection({ result }: { result: EvaluationResult }) {
   );
 }
 
-export function AssumptionsAndLimitations({ result }: { result: EvaluationResult }) {
+export function Assumptions({ result }: { result: EvaluationResult }) {
   return (
-    <div className="notes">
-      <section className="section" aria-labelledby="assumptions-heading">
-        <h3 className="section__title" id="assumptions-heading">
-          <FormattedMessage id="notes.assumptions" />
-        </h3>
-        <ul className="plain-list">
-          {result.assumptions.map((note) => (
-            <li key={note.code}>
-              <NoteText kind="assumption" note={note} />
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="section" aria-labelledby="limitations-heading">
-        <h3 className="section__title" id="limitations-heading">
-          <FormattedMessage id="notes.limitations" />
-        </h3>
-        <ul className="plain-list">
-          {result.limitations.map((note) => (
-            <li key={note.code}>
-              <NoteText kind="limitation" note={note} />
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+    <ul className="plain-list">
+      {result.assumptions.map((note) => (
+        <li key={note.code}>
+          <NoteText kind="assumption" note={note} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -313,7 +404,10 @@ function WithSource({
           <FormattedMessage
             id="provenance.retrieved"
             values={{
-              provider: <Value>{source.provider_id}</Value>,
+              // Unknown providers are shown as the service names them.
+              provider: (
+                <bdi>{lookup(PROVIDER_NAMES, source.provider_id) ?? source.provider_id}</bdi>
+              ),
               date: fmt.timestamp(source.retrieved_at),
             }}
           />
@@ -334,10 +428,7 @@ export function Provenance({
   const inputs = result.inputs_used;
   const price = inputs.energy_price;
   return (
-    <section className="section" aria-labelledby="provenance-heading">
-      <h3 className="section__title" id="provenance-heading">
-        <FormattedMessage id="provenance.heading" />
-      </h3>
+    <>
       <dl className="definition-list">
         <div>
           <dt>
@@ -392,6 +483,14 @@ export function Provenance({
               id={lookup(BASIS_MESSAGES, inputs.consumption_basis)?.label}
               code={inputs.consumption_basis}
             />
+            {inputs.official_rating === undefined ? null : (
+              <span className="definition-list__sub">
+                <Code
+                  id={lookup(CYCLE_MESSAGES, inputs.official_rating.cycle)}
+                  code={inputs.official_rating.cycle}
+                />
+              </span>
+            )}
           </dd>
         </div>
         <div>
@@ -502,6 +601,6 @@ export function Provenance({
           values={{ date: fmt.timestamp(result.evaluated_at) }}
         />
       </p>
-    </section>
+    </>
   );
 }

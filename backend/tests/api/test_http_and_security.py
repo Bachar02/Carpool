@@ -7,11 +7,14 @@ import json
 import logging
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
+from carpool_eval.api import routes
 from carpool_eval.api.middleware import MAX_BODY_BYTES, REQUEST_LOGGER_NAME, SecurityMiddleware
 from carpool_eval.config import load_settings
 from carpool_eval.main import create_app, fixed_clock
@@ -402,3 +405,26 @@ def test_cancellation_propagates_and_is_logged_as_aborted(
     record = _records(request_log)[-1]
     assert record["status"] is None
     assert record["outcome"] == "aborted"
+
+
+def test_loggable_field_names_are_exactly_the_contract_property_names() -> None:
+    # Review SEC-02: names outside this list are logged as "?", so it must not drift.
+    document = yaml.safe_load(
+        (Path(__file__).resolve().parents[3] / "contracts" / "openapi.yaml").read_text("utf-8")
+    )
+    names: set[str] = set()
+
+    def walk(node: object) -> None:
+        if isinstance(node, dict):
+            properties = node.get("properties")
+            if isinstance(properties, dict):
+                names.update(str(name) for name in properties)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(document["components"]["schemas"])
+    assert set(routes._CONTRACT_FIELD_NAMES) == names
+    assert routes._loggable_pointer("/trip/Rue de la Paix/0/amount") == "/trip/?/0/amount"

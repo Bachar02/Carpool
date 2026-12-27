@@ -1,0 +1,107 @@
+{
+  "id": "X29",
+  "title": "Too many profile rows are not validated; has_toll must be a boolean; cycle must be known; all phases are required",
+  "spec_ref": "docs/domain/calculation-spec.md section 5.4",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "400",
+        "unit": "km",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_router",
+          "retrieved_at": "2026-12-03T11:59:00Z"
+        }
+      },
+      "speed_profile": [
+        {
+          "speed_band": "fast",
+          "distance_km": "x"
+        },
+        {
+          "speed_band": "fast",
+          "distance_km": "x"
+        },
+        {
+          "speed_band": "fast",
+          "distance_km": "x"
+        },
+        {
+          "speed_band": "fast",
+          "distance_km": "x"
+        },
+        {
+          "speed_band": "fast",
+          "distance_km": "x"
+        }
+      ],
+      "has_toll": "yes"
+    },
+    "vehicle": {
+      "energy_type": "gasoline",
+      "consumption": {
+        "value": "5.0",
+        "unit": "l_per_100km",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_vehicle_data",
+          "retrieved_at": "2026-12-01T08:00:00Z"
+        }
+      },
+      "consumption_basis": "official_rating",
+      "official_rating": {
+        "cycle": "nedc",
+        "phases": {
+          "low": "6"
+        }
+      }
+    },
+    "energy_price": {
+      "amount": "2.00",
+      "currency": "EUR",
+      "per_unit": "l",
+      "observed_on": "2026-12-01",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [],
+    "occupancy": {
+      "occupant_count": 4,
+      "cost_sharing_method": "equal_including_driver"
+    }
+  },
+  "expected_status": 422,
+  "expected": {
+    "status": 422,
+    "code": "validation_failed",
+    "errors": [
+      {
+        "pointer": "/trip/has_toll",
+        "code": "invalid_type"
+      },
+      {
+        "pointer": "/trip/speed_profile",
+        "code": "too_many_items"
+      },
+      {
+        "pointer": "/vehicle/official_rating/cycle",
+        "code": "unsupported_value"
+      },
+      {
+        "pointer": "/vehicle/official_rating/phases/extra_high",
+        "code": "required"
+      },
+      {
+        "pointer": "/vehicle/official_rating/phases/high",
+        "code": "required"
+      },
+      {
+        "pointer": "/vehicle/official_rating/phases/medium",
+        "code": "required"
+      }
+    ]
+  }
+}

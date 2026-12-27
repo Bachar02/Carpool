@@ -118,13 +118,19 @@ def markets_body(markets: tuple[Market, ...]) -> JsonObject:
 
 
 def _variant(variant: VehicleVariant) -> JsonObject:
-    consumption = None
+    consumption: JsonObject | None = None
     if variant.consumption is not None:
         consumption = {
             "value": variant.consumption.value,
             "unit": variant.consumption.unit.value,
             "basis": "official_rating",
         }
+        if variant.consumption.cycle is not None:
+            consumption["cycle"] = variant.consumption.cycle.value
+        if variant.consumption.phases is not None:
+            consumption["phases"] = {
+                phase.value: value for phase, value in variant.consumption.phases.items()
+            }
     return _present(
         {
             "id": variant.id,

@@ -1,4 +1,6 @@
+import ar from './messages/ar.json';
 import en from './messages/en.json';
+import fr from './messages/fr.json';
 
 /** ICU message catalogue: message id -> ICU MessageFormat string. */
 export type MessageCatalogue = Record<string, string>;
@@ -10,7 +12,24 @@ export const DEFAULT_LOCALE = 'en';
  * Available catalogues. Add a locale by adding src/i18n/messages/<locale>.json and registering it
  * here; right-to-left locales need no extra work (direction comes from the locale's script).
  */
-const CATALOGUES: Readonly<Record<string, MessageCatalogue>> = { en };
+const CATALOGUES: Readonly<Record<string, MessageCatalogue>> = { en, fr, ar };
+
+/** Each language's name in itself, for the language switcher (never translated). */
+export const LOCALE_NAMES: Readonly<Record<string, string>> = {
+  en: 'English',
+  fr: 'Français',
+  ar: 'العربية',
+};
+
+/**
+ * The locale used for number, date and unit formatting. Arabic uses Western digits (0-9), as is
+ * usual in the Maghreb, the first Arabic-speaking market (M4a decision, 2026-12-09).
+ */
+const FORMATTING_LOCALES: Readonly<Record<string, string>> = { ar: 'ar-u-nu-latn' };
+
+export function formattingLocale(locale: string): string {
+  return FORMATTING_LOCALES[locale] ?? locale;
+}
 
 export const SUPPORTED_LOCALES: readonly string[] = Object.keys(CATALOGUES);
 

@@ -121,7 +121,10 @@ describe('PlaceCombobox', () => {
     renderWithIntl(<Harness api={fakeLookups({ places })} picked={() => undefined} />);
     type('zzz');
     await wait(SEARCH_DEBOUNCE_MS);
-    expect(screen.getByText(/No matching place/)).toBeInTheDocument();
+    // Shown, and announced by the always-mounted status region.
+    const noMatch = screen.getAllByText(/No matching place/);
+    expect(noMatch).toHaveLength(2);
+    expect(noMatch.some((element) => element.getAttribute('role') === 'status')).toBe(true);
     expect(screen.getByRole('button', { name: 'Manual' })).toBeInTheDocument();
     type('Alp');
     expect(screen.getByText('Searching…')).toBeInTheDocument();

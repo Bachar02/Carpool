@@ -86,7 +86,7 @@ describe('reference data', () => {
     const api = fakeApi({ reference: [pending] });
     mount(api);
     // The landing is usable before the reference data arrives.
-    expect(await screen.findByRole('heading', { name: 'How it works' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Example' })).toBeInTheDocument();
     enterDistanceMyself();
     expect(await screen.findByText('Loading the evaluator…')).toBeInTheDocument();
     await act(async () => {
@@ -95,13 +95,13 @@ describe('reference data', () => {
     });
     expect(await screen.findByRole('heading', { name: 'Your trip' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Share the ride. See how the numbers add up.',
+      'Is that carpool price about right?',
     );
     fireEvent.click(await screen.findByRole('button', { name: /My car isn’t listed/ }));
     // No currency is guessed.
     expect(screen.getByRole('combobox', { name: 'Currency' })).toHaveValue('');
     expect(screen.getByRole('contentinfo')).toHaveTextContent(
-      'Methodology 1.0.0 · API contract 1.0.0',
+      'Methodology 1.1.0 · API contract 1.1.0',
     );
     // energy types and the default method come from the reference
     for (const name of ['Petrol', 'Diesel', 'LPG', 'Electric']) {
@@ -128,7 +128,7 @@ describe('reference data', () => {
     expect(alert).toHaveTextContent('Can’t reach the evaluation service');
     expect(alert).toHaveTextContent(message);
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('heading', { name: 'How it works' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Example' })).toBeInTheDocument();
     expect(api.referenceCalls).toHaveLength(2);
   });
 });
@@ -162,8 +162,7 @@ describe('form behaviour', () => {
     const api = fakeApi({ evaluate: [E1_OK] });
     await renderApp(api);
     fillE1();
-    fireEvent.click(screen.getByRole('button', { name: /Tolls, parking and ferries/ }));
-    expect(screen.getByText(/Don’t enter fuel or charging here/)).toBeInTheDocument();
+    expect(screen.getByText(/Not fuel or charging/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add an expense' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add an expense' }));
     const amounts = screen.getAllByRole('textbox', { name: 'Amount' });
@@ -184,7 +183,6 @@ describe('form behaviour', () => {
 
   it('stops offering new expense rows at the reference limit', async () => {
     await renderApp(fakeApi({}));
-    fireEvent.click(screen.getByRole('button', { name: /Tolls, parking and ferries/ }));
     for (let added = 0; added < 10; added++) {
       fireEvent.click(screen.getByRole('button', { name: 'Add an expense' }));
     }
@@ -468,9 +466,7 @@ describe('review findings: names, ranges and live regions', () => {
     submit();
     await screen.findByRole('heading', { name: 'Your estimate' });
     expect(screen.getAllByRole('region', { name: 'Advertised price' })).toHaveLength(1);
-    expect(
-      screen.getByRole('region', { name: 'Comparison with the advertised price' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'The price you were quoted' })).toBeInTheDocument();
   });
 
   it('U-09: the literal occupant options end at the reference bounds', () => {

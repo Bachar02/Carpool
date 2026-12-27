@@ -6,10 +6,13 @@ import type {
   EnergyType,
   EnergyUnit,
   ExpenseKind,
+  OfficialCycle,
+  OfficialRating,
   ReferenceData,
   SourceKind,
+  SpeedProfile,
 } from '../../../api/types';
-import type { PriceReference, Variant } from '../../../api/lookups';
+import type { PriceReference, Route, Variant } from '../../../api/lookups';
 
 /**
  * Occupant counts offered by the form, INCLUDING the driver (calculation-spec §7, decision D12),
@@ -29,6 +32,7 @@ export const OCCUPANT_OPTIONS = [
 export type OccupantCount = (typeof OCCUPANT_OPTIONS)[number]['occupantCount'];
 
 export const DISTANCE_UNITS: readonly DistanceUnit[] = ['km', 'mi'];
+export const OFFICIAL_CYCLES: readonly OfficialCycle[] = ['wltp', 'epa_label'];
 export const EXPENSE_KINDS: readonly ExpenseKind[] = ['toll', 'parking', 'ferry', 'other'];
 
 /**
@@ -63,12 +67,19 @@ export interface FormState {
   distanceUnit: DistanceUnit;
   /** Set only while the value is an untouched looked-up one; otherwise user-entered. */
   distanceSource: ProviderSource | undefined;
+  /** The selected route's speeds and tolls; they go with its untouched distance only. */
+  speedProfile: SpeedProfile | undefined;
+  hasToll: boolean | undefined;
   energyType: EnergyType;
   consumptionValue: string;
   consumptionUnit: ConsumptionUnit;
   consumptionSource: ProviderSource | undefined;
   /** No pre-selection: the basis changes the range and the confidence, so the user chooses. */
   consumptionBasis: ConsumptionBasis | null;
+  /** Test procedure of an official rating; null when the user does not know it. */
+  officialCycle: OfficialCycle | null;
+  /** The vehicle's WLTP speed phases, while its rating is untouched. */
+  officialPhases: OfficialRating['phases'];
   /** A typed consumption was removed because its unit does not fit the new energy type (shown). */
   consumptionCleared: boolean;
   priceAmount: string;
@@ -92,6 +103,36 @@ export interface FormState {
   advertisedAmount: string;
   /** `null` means "same as the energy-price currency". */
   advertisedCurrency: string | null;
+}
+
+/** What a typed distance carries: nothing is known about the road. */
+export const NO_ROUTE_FACTS = {
+  distanceSource: undefined,
+  speedProfile: undefined,
+  hasToll: undefined,
+} as const;
+
+type RouteFields = Pick<
+  FormState,
+  'distanceValue' | 'distanceUnit' | 'distanceSource' | 'speedProfile' | 'hasToll'
+>;
+
+/** The selected route's figures, copied as exact strings, with their provenance. */
+export function routeFields(
+  route: Route,
+  provenance: { provider_id: string; retrieved_at: string },
+): RouteFields {
+  const speeds = route.speed_profile;
+  return {
+    distanceValue: route.distance.value,
+    distanceUnit: route.distance.unit,
+    distanceSource: { kind: 'provider', ...provenance },
+    speedProfile:
+      speeds === undefined || speeds.length === 0
+        ? undefined
+        : speeds.map((band) => ({ speed_band: band.speed_band, distance_km: band.distance_km })),
+    hasToll: route.has_toll,
+  };
 }
 
 export interface EnergyTypeOptions {
@@ -119,12 +160,14 @@ export function createInitialFormState(reference: ReferenceData): FormState {
   return {
     distanceValue: '',
     distanceUnit: 'km',
-    distanceSource: undefined,
+    ...NO_ROUTE_FACTS,
     energyType,
     consumptionValue: '',
     consumptionUnit: options.consumptionUnits[0] ?? 'l_per_100km',
     consumptionSource: undefined,
     consumptionBasis: null,
+    officialCycle: null,
+    officialPhases: undefined,
     consumptionCleared: false,
     priceAmount: '',
     priceCurrency: '',
@@ -212,7 +255,14 @@ export function clearReferencePrice(form: FormState): FormState {
 export function clearVariant(form: FormState): FormState {
   return form.consumptionSource === undefined
     ? form
-    : { ...form, consumptionValue: '', consumptionSource: undefined, consumptionBasis: null };
+    : {
+        ...form,
+        consumptionValue: '',
+        consumptionSource: undefined,
+        consumptionBasis: null,
+        officialCycle: null,
+        officialPhases: undefined,
+      };
 }
 
 /**
@@ -279,6 +329,8 @@ export function applyVariant(
     consumptionValue: '',
     consumptionSource: undefined,
     consumptionBasis: null,
+    officialCycle: null,
+    officialPhases: undefined,
     consumptionCleared: false,
   };
   const rating = variant.energy_type === undefined ? undefined : variant.consumption;
@@ -292,6 +344,8 @@ export function applyVariant(
     consumptionValue: rating.value,
     consumptionUnit: unit,
     consumptionBasis: 'official_rating',
+    officialCycle: rating.cycle ?? null,
+    officialPhases: rating.phases,
     consumptionSource: { kind: 'provider', ...variant.provenance },
   };
 }

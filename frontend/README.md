@@ -56,16 +56,18 @@ src/
     index.ts                    createEvaluationApi(): picks http or mock from VITE_API_MODE
   features/evaluation/
     EvaluationPage.tsx          Orchestration: reference load, form state, submit, outcomes, focus
+    ExampleEstimate.tsx         Labelled example on the start screen, replayed from a contract fixture
     states.tsx                  Loading skeletons, reference failure, submission alerts
     form/                       formState (strings as typed), buildRequest (contract request +
                                 empty-required check), fields (RFC 6901 pointer -> field), controls,
                                 ErrorSummary, EvaluationForm
     presentation/               comparisonPresentation (presentation rule), messageIds (contract
                                 code -> message id), NoteText, useFormat (src/format/ + <bdi>)
-    results/                    ResultsView sections, ComparisonCard, CalculationDetails
+    results/                    ResultsView sections, Receipt, ComparisonCard, PriceScale,
+                                CalculationDetails
   format/                       The ONLY place that formats numbers and dates (exact Intl formatting)
   i18n/                         Locale resolution, text direction, ICU message catalogues
-  ui/                           AppShell (header, footer, brand mark), DOM focus helpers
+  ui/                           AppShell (header, footer, brand mark), ErrorBoundary, focus helpers
   test/                         Test helpers: contract fixtures, fake EvaluationApi, render with intl
   App.tsx, main.tsx, styles.css App root and the visual system (plain CSS, logical properties)
 eslint/no-client-arithmetic.js  Plan §7 lint rules (+ test proving they reject violations)
@@ -93,8 +95,9 @@ Both resolve to a discriminated union and never throw:
 The HTTP client calls only the relative, same-origin paths `/api/v1/evaluations` and
 `/api/v1/reference` (ADR-0007): no absolute URLs and no CORS anywhere. In development the Vite
 proxy forwards `/api/*` to `http://127.0.0.1:8000` **and strips the `/api` prefix**, because the
-backend serves `/v1/...` and `/health` at its root. 200 bodies are not re-validated at runtime;
-the backend is checked against the contract by Agent 5's conformance tests.
+backend serves `/v1/...` and `/health` at its root. For a 200 body the client checks only that the
+parts the page needs are present, so that another service's JSON becomes `unexpected_response`; the
+backend's conformance tests check the rest against the contract.
 
 **Unknown error codes (review Q-92).** A newer backend may add problem or field-error codes
 (an additive contract change). The client does not discard such a body: an unknown code becomes
@@ -159,14 +162,13 @@ choose one, otherwise the mock reports the ambiguity as a `mock_error`.
   prominently and says it may be outdated; the evaluation judges staleness.
 - **Plug-in hybrids:** no position label when the selected vehicle is a plug-in hybrid, in
   addition to the warning-based rule below.
-- **Road mix, speed bands, tolls, ferries** are display only. Distance, duration, ascent and
-  descent are sent to the prediction; none of them changes the rating-based estimate.
+- **Speed bands and tolls** of the chosen route are sent with the evaluation (`speed_profile`,
+  `has_toll`, ADR-0012) and are never sent with a manual distance. Ferries, duration, ascent and
+  descent are display only.
+- **Rating cycle and phases:** an official rating is sent with its test cycle; the WLTP phase values
+  only while the looked-up figure is untouched.
 - **Vehicle search** fills make and model only; the version is always chosen by the user.
-- **Route-adjusted estimate** (`features/prediction/`, ADR-0011): only with a route (not manual
-  distance mode) and an untouched official rating from market `us` or `fr`. Outside the trips the
-  model was tested on, the panel says so and gives no figure. A prediction is followed by a second
-  evaluation (basis `estimate`) for the cost only: no above/below verdict is drawn from it, and the
-  rating result is never replaced. A new submission discards the pending one.
+- **No second estimate:** the experimental route-adjusted panel was removed (ADR-0012, decision 9).
 - **`src/format/approx.ts`** is the one place with route arithmetic (hours and minutes, rounded
   distances, bar positions). It is presentation only and never feeds a request. Review changes.
 - **Mock mode** has no lookup data: every lookup reports "unavailable", so only the manual path
@@ -176,8 +178,9 @@ choose one, otherwise the mock reports the ambiguity as a `mock_error`.
 
 The deployed CSP needs, in addition to ADR-0007: `connect-src 'self' https://tiles.openfreemap.org`,
 `img-src 'self' data: blob: https://tiles.openfreemap.org` and `worker-src 'self' blob:`. The
-MapLibre worker is bundled as a same-origin asset. The built app has **not** been run under this
-policy yet.
+MapLibre worker is bundled as a same-origin asset. On 2026-12-27 a full journey with the built app
+ran under this policy in desktop Chrome (headless) without a violation. No server in this
+repository sends the policy yet.
 
 ## Evaluation UI
 
@@ -201,12 +204,13 @@ and are formatted by `src/format/`; nothing is computed):
   `network_error` (timeout vs network), `unexpected_response`, `mock_error` (labelled as mock).
   Inputs are never cleared. A result is marked "Inputs changed" when the form differs from the
   submitted form.
-- **Comparison (`comparisonPresentation`).** Position label and a three-zone categorical scale
-  (no proportional placement). `above_range` shows the limitations and the confidence level in the
+- **Comparison (`comparisonPresentation`).** Position label and a scale from zero that sets the
+  offer against the range. The positions are the backend's `comparison.scale`; the drawing is
+  hidden from assistive technology because both figures are written below it. `above_range` shows the limitations and the confidence level in the
   card. If `warnings` contains `official_rating_below_typical_range`, no label or marker is shown
   (PO decision Q-80): the advertised price and the range are shown side by side with an
-  explanation. `official_rating_may_understate` is shown in the card whenever the basis is
-  `official_rating`. `energy_price_zero` adds a note that only listed expenses are covered.
+  explanation. For an official rating the card shows the server's note on how the rating was
+  treated (corrected, already adjusted, or possibly too low). `energy_price_zero` adds a note that only listed expenses are covered.
   `difference_from_point` appears only in "How this was calculated".
 - **Codes.** Every contract code maps to a message through `Record<ContractUnion, id>` tables
   (typecheck fails on a new code); unknown codes from a newer backend get a generic message.
@@ -325,7 +329,8 @@ engine for the fallback.
 
 ## Security and privacy (ADR-0005, ADR-0007)
 
-- No analytics, tracking, third-party scripts, fonts or CDNs. System fonts only. The one
+- No analytics, tracking, third-party scripts or CDNs. The fonts (IBM Plex Sans, IBM Plex Sans
+  Arabic) are bundled and served from our own origin. The one
   third-party request from the browser is for map style and tiles (OpenFreeMap); place search and
   routing go through our backend, in POST bodies. The interface says so (ADR-0010 §5).
 - `index.html` has no inline scripts or styles; the built `dist/index.html` references only
@@ -338,11 +343,12 @@ engine for the fallback.
 
 Runtime:
 
-| Package              | Purpose                          | Licence      |
-| -------------------- | -------------------------------- | ------------ |
-| `react`, `react-dom` | UI library (ADR-0002)            | MIT          |
-| `react-intl`         | FormatJS ICU messages (ADR-0002) | BSD-3-Clause |
-| `maplibre-gl`        | Route map, lazy-loaded           | BSD-3-Clause |
+| Package                                                         | Purpose                                                      | Licence      |
+| --------------------------------------------------------------- | ------------------------------------------------------------ | ------------ |
+| `react`, `react-dom`                                            | UI library (ADR-0002)                                        | MIT          |
+| `react-intl`                                                    | FormatJS ICU messages (ADR-0002)                             | BSD-3-Clause |
+| `maplibre-gl`                                                   | Route map, lazy-loaded                                       | BSD-3-Clause |
+| `@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-sans-arabic` | Font files, self-hosted (licence text in `public/licenses/`) | OFL-1.1      |
 
 Development:
 
@@ -369,18 +375,19 @@ Development:
   `src/format/`, with reasoned disables for layout code. This would also cover renamed values
   and `reduce` callbacks.
 
-- **Q-94 - number-formatting locale.** `resolveLocale` returns only catalogue locales (`en`
-  today), so a German browser would see `€1,234.50`. In M3, format numbers, money and dates with
+- **Q-94 - number-formatting locale.** `resolveLocale` returns only catalogue locales (`en`, `fr`,
+  `ar`), so a German browser would see `€1,234.50`. In M3, format numbers, money and dates with
   the user's `navigator.languages` locale (validated with `Intl.NumberFormat.supportedLocalesOf`)
   and use the catalogue locale for text only (CLAUDE.md §4).
 - **Q-95 - bidi isolation of money.** Done for the evaluation UI: formatted values are rendered
-  inside `<bdi class="value">` (`presentation/useFormat.tsx`). Not yet verified visually in an RTL
-  locale (M4).
+  inside `<bdi class="value">` (`presentation/useFormat.tsx`).
 
 ## Known limitations
 
-- The map, combobox and layout have been checked in desktop Chrome only (390, 320 and 1280 px);
-  not on real phones, other browsers, with screen readers, or in an RTL locale.
+- The map, combobox and layout have been checked in desktop Chrome only (390 and 1440 px, light and
+  dark, Arabic at 1440 px); not on real phones, in other browsers or with screen readers.
+- Vehicle descriptions ("automatic, petrol hybrid") come from the lookup in English and are not
+  translated.
 - The PWA has no service worker: nothing works offline.
 - MapLibre adds about 300 kB gzipped plus a 524 kB worker, downloaded only once a route exists.
 - Vehicle market names come from the market id as a region code.
@@ -396,9 +403,9 @@ Development:
 - **Field-error `params`** have no fixed keys in the contract; `min`/`max` are shown when present,
   otherwise a generic message per code (the field hints show the reference bounds).
 - **Dates** (`observed_on`, `evaluated_at`) are shown in UTC via `src/format/date.ts`.
-- Only the `en` catalogue exists; RTL behaviour relies on logical CSS, `dir` and `<bdi>`, but is
-  not yet visually verified with a real RTL catalogue (M4). Numbers use the catalogue locale (Q-94).
+- The French and Arabic texts have not been reviewed by a native speaker. Numbers use the
+  catalogue locale (Q-94).
 - PWA icons are interim SVG marks (files keep their `placeholder-` names). Some platforms need PNG
   icons (192/512) for installation. No service worker.
-- 200 responses are trusted to match the contract (no runtime schema validation in the client).
+- 200 responses are checked for their main parts only, not against the whole contract.
 - The mock API covers only fixture requests; it is not a backend substitute.

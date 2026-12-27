@@ -40,6 +40,17 @@ from carpool_eval.domain.currency_table import CurrencyTable, parse_currency_tab
 from carpool_eval.domain.prediction import RouteModel
 from carpool_eval.ports.prediction import RouteModelError, RouteModelSource
 
+# The composition seam. Timing is listed because it is part of create_app's signature.
+__all__ = [
+    "Timing",
+    "build_lookups",
+    "configure_logging",
+    "create_app",
+    "fixed_clock",
+    "load_currency_table",
+    "load_route_model",
+]
+
 _HTTP_CODES: Final = {
     404: ("not_found", "No such resource."),
     405: ("method_not_allowed", "Method not allowed for this resource."),

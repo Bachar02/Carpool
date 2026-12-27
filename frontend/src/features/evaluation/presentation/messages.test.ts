@@ -39,7 +39,10 @@ const SPEC_CODES = {
     'energy_price_date_unknown',
     'consumption_constant_conditions',
     'consumption_band',
+    'route_speed_matched',
     'official_rating_may_understate',
+    'real_world_gap_applied',
+    'rating_already_adjusted',
     'ev_charging_losses_may_be_excluded',
   ],
   LIMITATION_MESSAGES: [
@@ -52,6 +55,7 @@ const SPEC_CODES = {
     'official_rating_below_typical_range',
     'energy_price_stale',
     'energy_price_zero',
+    'toll_on_route_not_included',
   ],
 };
 

@@ -7,7 +7,7 @@ which JSON pointer the code is reported. Limits come only from ``limits.py``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date
 from enum import StrEnum
 from fractions import Fraction
@@ -21,8 +21,10 @@ from carpool_eval.domain.limits import (
     MAX_EXPENSE_AMOUNT,
     OCCUPANT_COUNT_MAX,
     OCCUPANT_COUNT_MIN,
+    ConsumptionBasis,
 )
 from carpool_eval.domain.numbers import significant_decimal_places
+from carpool_eval.domain.real_world import OfficialCycle, SpeedBand, profile_matches_distance
 from carpool_eval.domain.units import (
     ConsumptionUnit,
     DistanceUnit,
@@ -142,6 +144,25 @@ def check_consumption_value(
     return (
         None if HARD_CONSUMPTION_RANGE[energy_type.carrier].contains(canonical) else _OUT_OF_RANGE
     )
+
+
+def check_rating_basis(basis: ConsumptionBasis) -> ValidationCode | None:
+    """A test cycle describes an official rating only (§5.8)."""
+    if basis is ConsumptionBasis.OFFICIAL_RATING:
+        return None
+    return ValidationCode.UNSUPPORTED_VALUE
+
+
+def check_phases_cycle(cycle: OfficialCycle) -> ValidationCode | None:
+    """Only WLTP publishes these four phases."""
+    return None if cycle is OfficialCycle.WLTP else ValidationCode.UNSUPPORTED_VALUE
+
+
+def check_speed_profile(
+    profile: Mapping[SpeedBand, Fraction], distance_km: Fraction
+) -> ValidationCode | None:
+    """The profile must describe this trip: its total is within 5 % of the distance."""
+    return None if profile_matches_distance(profile, distance_km) else _OUT_OF_RANGE
 
 
 def check_expense_currency(expense_currency: str, price_currency: str) -> ValidationCode | None:

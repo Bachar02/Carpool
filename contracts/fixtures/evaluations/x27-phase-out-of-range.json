@@ -1,0 +1,71 @@
+{
+  "id": "X27",
+  "title": "Phase figures use the consumption unit and its hard range",
+  "spec_ref": "docs/domain/calculation-spec.md section 5.4",
+  "synthetic": true,
+  "evaluated_at": "2026-12-03T12:00:00Z",
+  "request": {
+    "trip": {
+      "distance": {
+        "value": "400",
+        "unit": "km",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_router",
+          "retrieved_at": "2026-12-03T11:59:00Z"
+        }
+      }
+    },
+    "vehicle": {
+      "energy_type": "gasoline",
+      "consumption": {
+        "value": "20",
+        "unit": "km_per_l",
+        "source": {
+          "kind": "provider",
+          "provider_id": "mock_vehicle_data",
+          "retrieved_at": "2026-12-01T08:00:00Z"
+        }
+      },
+      "consumption_basis": "official_rating",
+      "official_rating": {
+        "cycle": "wltp",
+        "phases": {
+          "low": "0",
+          "medium": "20",
+          "high": "201",
+          "extra_high": "1"
+        }
+      }
+    },
+    "energy_price": {
+      "amount": "2.00",
+      "currency": "EUR",
+      "per_unit": "l",
+      "observed_on": "2026-12-01",
+      "source": {
+        "kind": "user_entered"
+      }
+    },
+    "additional_expenses": [],
+    "occupancy": {
+      "occupant_count": 4,
+      "cost_sharing_method": "equal_including_driver"
+    }
+  },
+  "expected_status": 422,
+  "expected": {
+    "status": 422,
+    "code": "validation_failed",
+    "errors": [
+      {
+        "pointer": "/vehicle/official_rating/phases/high",
+        "code": "value_out_of_range"
+      },
+      {
+        "pointer": "/vehicle/official_rating/phases/low",
+        "code": "value_out_of_range"
+      }
+    ]
+  }
+}

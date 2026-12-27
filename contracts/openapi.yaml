@@ -1,14 +1,15 @@
 openapi: 3.1.0
 info:
   title: Carpool Price Evaluator API
-  version: 1.0.0
+  version: 1.1.0
   summary: Stateless evaluation of a carpool offer against a transparent cost estimate.
   description: |
-    STATUS: M0 final candidate. Pre-release: no implementation or consumer exists yet, so the M0 changes
-    (occupant_count, zero-distance rejection) are made within 1.0.0 rather than as a /v2.
+    1.1.0 (ADR-0012) only adds optional inputs (`vehicle.official_rating`, `trip.speed_profile`,
+    `trip.has_toll`) and output (`comparison.scale`, two calculation steps, new codes). A request
+    without the new inputs is calculated exactly as in 1.0.0.
 
     Authoritative contract between the web client and the backend (ADR-0004).
-    Calculation semantics: docs/domain/calculation-spec.md (methodology v1.0.0).
+    Calculation semantics: docs/domain/calculation-spec.md (methodology v1.1.0).
     Normative examples: contracts/fixtures/evaluations/*.json (full expected responses).
 
     Conventions:
@@ -272,6 +273,44 @@ components:
         amount: { $ref: '#/components/schemas/DecimalString' }
         currency: { $ref: '#/components/schemas/CurrencyCode' }
 
+    SpeedBand:
+      type: string
+      description: Modelled road speed in km/h; each band includes its lower bound.
+      enum: [under_30, 30_to_60, 60_to_90, over_90]
+    SpeedProfile:
+      type: array
+      description: |
+        The route's distance per speed band, each band at most once. The total must be within 5 % of the
+        trip distance. Used only together with `official_rating.phases` (calculation-spec §5.8).
+      minItems: 1
+      maxItems: 4
+      items:
+        type: object
+        additionalProperties: false
+        required: [speed_band, distance_km]
+        properties:
+          speed_band: { $ref: '#/components/schemas/SpeedBand' }
+          distance_km: { $ref: '#/components/schemas/DecimalString' }
+    OfficialRating:
+      type: object
+      additionalProperties: false
+      required: [cycle]
+      description: |
+        The test procedure behind an official rating. Accepted only with consumption_basis
+        `official_rating`. With `wltp`, the published average gap to real use is added.
+      properties:
+        cycle: { type: string, enum: [wltp, epa_label] }
+        phases:
+          type: object
+          additionalProperties: false
+          description: WLTP consumption per speed phase, in the unit of `consumption` (`wltp` only).
+          required: [low, medium, high, extra_high]
+          properties:
+            low: { $ref: '#/components/schemas/DecimalString' }
+            medium: { $ref: '#/components/schemas/DecimalString' }
+            high: { $ref: '#/components/schemas/DecimalString' }
+            extra_high: { $ref: '#/components/schemas/DecimalString' }
+
     EvaluationRequest:
       type: object
       additionalProperties: false
@@ -283,6 +322,12 @@ components:
           required: [distance]
           properties:
             distance: { $ref: '#/components/schemas/DistanceInput' }
+            speed_profile: { $ref: '#/components/schemas/SpeedProfile' }
+            has_toll:
+              type: boolean
+              description: |
+                Whether the route uses a toll road, when the route provider says so. If true and no `toll`
+                expense is sent, the result warns that the total is incomplete and confidence is low.
         vehicle:
           type: object
           additionalProperties: false
@@ -291,6 +336,7 @@ components:
             energy_type: { $ref: '#/components/schemas/EnergyType' }
             consumption: { $ref: '#/components/schemas/ConsumptionInput' }
             consumption_basis: { $ref: '#/components/schemas/ConsumptionBasis' }
+            official_rating: { $ref: '#/components/schemas/OfficialRating' }
         energy_price: { $ref: '#/components/schemas/EnergyPriceInput' }
         additional_expenses:
           type: array
@@ -307,8 +353,8 @@ components:
       required: [contract_version, methodology_version, evaluated_at, currency, inputs_used, calculation,
                  estimate, comparison, confidence, assumptions, limitations, warnings]
       properties:
-        contract_version: { type: string, examples: ['1.0.0'] }
-        methodology_version: { type: string, examples: ['1.0.0'] }
+        contract_version: { type: string, examples: ['1.1.0'] }
+        methodology_version: { type: string, examples: ['1.1.0'] }
         evaluated_at:
           type: string
           format: date-time
@@ -356,6 +402,9 @@ components:
             cost_sharing_method: { $ref: '#/components/schemas/CostSharingMethod' }
             cost_sharing_divisor: { type: integer, minimum: 1, maximum: 8 }
         advertised_price: { $ref: '#/components/schemas/AdvertisedPriceInput' }
+        official_rating: { $ref: '#/components/schemas/OfficialRating' }
+        speed_profile: { $ref: '#/components/schemas/SpeedProfile' }
+        has_toll: { type: boolean }
 
     CalculationDetail:
       type: object
@@ -375,6 +424,7 @@ components:
             unit: { type: string, const: km }
         consumption_canonical:
           type: object
+          description: The consumption used, after any correction of the official rating.
           additionalProperties: false
           required: [value, unit]
           properties:
@@ -408,20 +458,24 @@ components:
         suggested_contribution_per_passenger: { $ref: '#/components/schemas/Money' }
         steps:
           type: array
-          description: All nine steps, always in calculation-spec §6 order.
+          description: |
+            In calculation-spec §6 order. Nine steps are always present; `route_rating` and
+            `real_world_adjustment` appear after `consumption_to_canonical` only when applied.
           minItems: 9
-          maxItems: 9
-          prefixItems:
-            - { $ref: '#/components/schemas/StepDistanceToKm' }
-            - { $ref: '#/components/schemas/StepConsumptionToCanonical' }
-            - { $ref: '#/components/schemas/StepEnergyQuantity' }
-            - { $ref: '#/components/schemas/StepEnergyPriceToCanonical' }
-            - { $ref: '#/components/schemas/StepEnergyCost' }
-            - { $ref: '#/components/schemas/StepAdditionalExpensesTotal' }
-            - { $ref: '#/components/schemas/StepTripExpenses' }
-            - { $ref: '#/components/schemas/StepContributionPerPassenger' }
-            - { $ref: '#/components/schemas/StepConsumptionBand' }
-          items: false
+          maxItems: 11
+          items:
+            oneOf:
+              - { $ref: '#/components/schemas/StepDistanceToKm' }
+              - { $ref: '#/components/schemas/StepConsumptionToCanonical' }
+              - { $ref: '#/components/schemas/StepRouteRating' }
+              - { $ref: '#/components/schemas/StepRealWorldAdjustment' }
+              - { $ref: '#/components/schemas/StepEnergyQuantity' }
+              - { $ref: '#/components/schemas/StepEnergyPriceToCanonical' }
+              - { $ref: '#/components/schemas/StepEnergyCost' }
+              - { $ref: '#/components/schemas/StepAdditionalExpensesTotal' }
+              - { $ref: '#/components/schemas/StepTripExpenses' }
+              - { $ref: '#/components/schemas/StepContributionPerPassenger' }
+              - { $ref: '#/components/schemas/StepConsumptionBand' }
 
     StepDistanceToKm:
       type: object
@@ -452,6 +506,41 @@ components:
             input_unit: { $ref: '#/components/schemas/ConsumptionUnit' }
             canonical_value: { $ref: '#/components/schemas/DecimalString' }
             canonical_unit: { $ref: '#/components/schemas/CanonicalConsumptionUnit' }
+    StepRouteRating:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: route_rating }
+        params:
+          type: object
+          additionalProperties: false
+          required: [rated_value, route_value, unit, low_share_percent, medium_share_percent,
+                     high_share_percent, extra_high_share_percent]
+          properties:
+            rated_value: { $ref: '#/components/schemas/DecimalString' }
+            route_value: { $ref: '#/components/schemas/DecimalString' }
+            unit: { $ref: '#/components/schemas/CanonicalConsumptionUnit' }
+            low_share_percent: { $ref: '#/components/schemas/DecimalString' }
+            medium_share_percent: { $ref: '#/components/schemas/DecimalString' }
+            high_share_percent: { $ref: '#/components/schemas/DecimalString' }
+            extra_high_share_percent: { $ref: '#/components/schemas/DecimalString' }
+    StepRealWorldAdjustment:
+      type: object
+      additionalProperties: false
+      required: [formula_id, params]
+      properties:
+        formula_id: { const: real_world_adjustment }
+        params:
+          type: object
+          additionalProperties: false
+          required: [cycle, input_value, gap_percent, adjusted_value, unit]
+          properties:
+            cycle: { type: string, enum: [wltp, epa_label] }
+            input_value: { $ref: '#/components/schemas/DecimalString' }
+            gap_percent: { $ref: '#/components/schemas/DecimalString' }
+            adjusted_value: { $ref: '#/components/schemas/DecimalString' }
+            unit: { $ref: '#/components/schemas/CanonicalConsumptionUnit' }
     StepEnergyQuantity:
       type: object
       additionalProperties: false
@@ -622,6 +711,18 @@ components:
         difference_from_point:
           $ref: '#/components/schemas/SignedMoney'
           description: Detail-only (calculation-spec §10.2). advertised − exact contribution; never the headline.
+        scale:
+          type: object
+          additionalProperties: false
+          description: |
+            Positions on one axis from 0 to 100 % for drawing the comparison (calculation-spec §10.4).
+            Left out when the range and the advertised price are all zero.
+          required: [low_percent, point_percent, high_percent, advertised_percent]
+          properties:
+            low_percent: { $ref: '#/components/schemas/DecimalString' }
+            point_percent: { $ref: '#/components/schemas/DecimalString' }
+            high_percent: { $ref: '#/components/schemas/DecimalString' }
+            advertised_percent: { $ref: '#/components/schemas/DecimalString' }
       oneOf:
         - properties: { status: { const: compared } }
           required: [status, advertised_price, position, difference_from_point]
@@ -632,6 +733,7 @@ components:
             anyOf:
               - required: [position]
               - required: [difference_from_point]
+              - required: [scale]
         - properties: { status: { const: not_requested } }
           required: [status]
           not:
@@ -640,6 +742,7 @@ components:
               - required: [advertised_price]
               - required: [position]
               - required: [difference_from_point]
+              - required: [scale]
 
     Confidence:
       type: object
@@ -658,7 +761,7 @@ components:
           items:
             type: string
             enum: [consumption_measured, consumption_official_rating, consumption_estimate,
-                   consumption_outside_typical_range, energy_price_stale]
+                   consumption_outside_typical_range, energy_price_stale, toll_not_included]
 
     # ---------- explanation codes (calculation-spec §11.2) ----------
     NoteWithoutParams:
@@ -693,7 +796,19 @@ components:
                 code:
                   enum: [advertised_price_per_passenger, distance_as_provided, energy_price_as_provided,
                          energy_price_date_unknown, consumption_constant_conditions,
-                         official_rating_may_understate, ev_charging_losses_may_be_excluded]
+                         official_rating_may_understate, route_speed_matched, rating_already_adjusted,
+                         ev_charging_losses_may_be_excluded]
+        - type: object
+          additionalProperties: false
+          required: [code, params]
+          properties:
+            code: { const: real_world_gap_applied }
+            params:
+              type: object
+              additionalProperties: false
+              required: [gap_percent]
+              properties:
+                gap_percent: { $ref: '#/components/schemas/DecimalString' }
     LimitationNote:
       oneOf:
         - type: object
@@ -744,7 +859,7 @@ components:
         - allOf:
             - $ref: '#/components/schemas/NoteWithoutParams'
             - properties:
-                code: { enum: [energy_price_zero] }
+                code: { enum: [energy_price_zero, toll_on_route_not_included] }
     TypicalRangeParams:
       type: object
       additionalProperties: false

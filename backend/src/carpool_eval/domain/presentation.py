@@ -31,6 +31,8 @@ from carpool_eval.domain.units import ConsumptionUnit, canonical_to_consumption_
 QUANTITY_PLACES: Final = 2  # km, L, kWh, consumption (§9.1)
 CANONICAL_PRICE_PLACES: Final = 6  # canonical energy price (§9.1)
 INPUT_UNIT_BOUND_PLACES: Final = 2  # bounds shown in input units (§5.2, §5.6)
+PERCENT_PLACES: Final = 1  # shares, gaps and scale positions (§5.8, §10.4)
+SCALE_HEADROOM: Final = Fraction(5, 4)  # the axis ends 25 % beyond the larger value (§10.4)
 
 
 # ---------------------------------------------------------------- detail values (§9.1)
@@ -47,6 +49,15 @@ def format_quantity(value: Fraction) -> str:
 
 def format_canonical_price(value: Fraction) -> str:
     return format_fixed(value, CANONICAL_PRICE_PLACES)
+
+
+def format_percent(value: Fraction) -> str:
+    return format_fixed(value, PERCENT_PLACES)
+
+
+def format_share(share: Fraction) -> str:
+    """A 0-1 share as a percentage."""
+    return format_percent(share * 100)
 
 
 # ---------------------------------------------------------------- presented ranges (§9.2)
@@ -76,6 +87,10 @@ class PresentedRange:
     @property
     def decimal_places(self) -> int:
         return max(0, -self.step_exponent)
+
+    @property
+    def point(self) -> Fraction:
+        return self._value(self.point_units)
 
     def _format(self, units: int) -> str:
         if self.step_exponent >= 0:
@@ -140,6 +155,30 @@ def compare_with_presented(advertised: Money, presented: PresentedRange) -> Comp
     if advertised.amount > presented.high:
         return ComparisonPosition.ABOVE_RANGE
     return ComparisonPosition.WITHIN_RANGE
+
+
+@dataclass(frozen=True, slots=True)
+class ComparisonScale:
+    """Positions on one axis from 0 to 100, for drawing only (§10.4)."""
+
+    low_percent: str
+    point_percent: str
+    high_percent: str
+    advertised_percent: str
+
+
+def price_scale(advertised: Fraction, presented: PresentedRange) -> ComparisonScale | None:
+    """Where the presented range and the advertised price sit on an axis that starts at zero.
+    ``None`` when everything is zero and there is nothing to draw."""
+    end = max(advertised, presented.high) * SCALE_HEADROOM
+    if end == 0:
+        return None
+    return ComparisonScale(
+        low_percent=format_share(presented.low / end),
+        point_percent=format_share(presented.point / end),
+        high_percent=format_share(presented.high / end),
+        advertised_percent=format_share(advertised / end),
+    )
 
 
 # ---------------------------------------------------------------- bounds in input units
