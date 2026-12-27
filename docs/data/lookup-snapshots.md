@@ -36,7 +36,7 @@ Not legal advice.
 |---|---|---|---|
 | `markets.json` | 2 | 329 | `770aa856345d9805c719958303ddd4cef8fb85435b2302bbedfcdcf18e269e5a` |
 | `vehicles-us.json.gz` | 19 862 | 223 980 (5 349 594 unpacked) | `23af424342e5947e1e149a7b0c5283fb8e333ce6bc28fdece23ff1156f7b0b7c` |
-| `vehicles-fr.json.gz` | 715 | 28 058 (243 942 unpacked) | `1fbb2bbb8753bf949738f7c2d250182e299ebd7bb663f6151568d00c7a6bf2f7` |
+| `vehicles-fr.json.gz` | 715 | 27 658 (243 067 unpacked) | `a2f6108c8fb0bb0a3a53077ae6549e21b66e23c69be4b3e71b558399f40d7f02` |
 | `energy-prices.json` | 78 | 30 824 | `ff1c13ff1fda65ce51b6aaed60fc2db9802223f5f9299a7d523a77e075b2e957` |
 | `electricity-prices.json` | 39 | 16 465 | `31cfdfa4301f9d39aa32c779ef9ff156a17188aaebc98d1a941ab906872ff284` |
 
@@ -105,7 +105,7 @@ Values are the source digits, except the middle of a French range (below). The F
 - 3 604 rows become 715 records: rows identical in every field shown were collapsed. Where the same description has several ratings, the rating is added to the label.
 - **Speed phases:** every combustion car has the four WLTP phases (low, medium, high, extra high), each as a range. The middle of each is stored in `consumption.phases`.
 - Units are **inferred**; the ADEME lexicon states none. Fuel is L/100 km (CO2 divided by consumption matches petrol and diesel), electricity Wh/km (values 130 to 295).
-- **Ranges:** ADEME publishes a WLTP minimum and maximum. `value` is the **middle** of the two, or the only figure published (ADR-0012; it was the maximum before). The gap to real use is added by the evaluation, not here.
+- **Ranges:** ADEME publishes a WLTP minimum and maximum. `value` is the **middle** of the two, or the only figure published, rounded to two decimals (ADR-0012; it was the maximum before). The gap to real use is added by the evaluation, not here.
 - **PHEV** (50 records): no consumption. The published figures are weighted (roughly 0.9 to 3.1 L/100 km), not charge-sustaining.
 - **Flex-fuel `SUPERETHANOL`** (1 record): no consumption. The figures are on E85 (CO2 per litre matches ethanol), and ADEME gives no gasoline rating.
 - **`ESS+G.P.L.`** (5 records): `powertrain` `lpg`, no energy type or consumption. The source has two kinds of rows under one code, apparently petrol mode and LPG mode, with no field saying which. Telling them apart by the CO2 ratio would be a guess.

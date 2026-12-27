@@ -295,7 +295,8 @@ def build_ademe(path: Path, stats: Counter[str]) -> list[Record]:
             low_column, high_column, unit, unit_label = ADEME_COLUMNS[rule]
             middle = ademe_midpoint(row, low_column, high_column)
             if middle is not None:
-                consumption = rating(plain(middle), unit)
+                # Two decimals: the published range is wider than anything finer (it is displayed).
+                consumption = rating(plain(round(middle, 2)), unit)
                 figure = f"{plain(round(middle, 1))} {unit_label}"
                 phases = {
                     phase: ademe_midpoint(row, f"{column} Min", f"{column} Max")
